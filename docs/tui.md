@@ -104,6 +104,9 @@ The default keys, with the command each one runs. Every key can be changed in `k
 | `s m` | `SelectMotion`* | motion mode on / off: the rows between where it started and the cursor are selected |
 | `s a` | `SelectionActions`* | the actions on the selected rows |
 | `d s` | `RemoveSelection`* | remove the selected rows from their list, after a [`y/n` question](#confirming-removals) that lists them |
+| `S t` / `S a` / `S A` / `S d` / `S D` | `SortTrackByTitle`* / `SortTrackByArtists`* / `SortTrackByAlbum`* / `SortTrackByDuration`* / `SortTrackByAddedDate`* | [sort](#sorting-a-list) the focused track window by title, artists, album, duration, date added |
+| `S r` | `ReverseTrackOrder`* | reverse the order the focused track window shows |
+| `S l a` / `S l r` | `SortLibraryAlphabetically`* / `SortLibraryByRecent`* | on the library page: sort its three windows by name, or back to recently added first |
 | `z` | `Queue` | open the queue page |
 | `g l` | `LibraryPage` | open the library |
 | `g y` | `LikedTrackPage` | open [Collected Tracks](#the-library-and-collected-tracks) |
@@ -128,7 +131,7 @@ The default keys, with the command each one runs. Every key can be changed in `k
 | `?`, `C-h` | `OpenCommandHelp` | the [keys help](#the-keys-help) |
 | `q`, `C-c` | `Quit` | quit (an attached TUI detaches; the player keeps playing) |
 
-`g g` is two presses of `g`; `g l`, `g y`, `g s`, `g m`, `g L` and `g a` are `g` and the second key. `s` starts the [selection](#selecting-rows) keys the same way. A `g` followed by any other key does what that key does. Wait after `g` and a [hint](#key-hints) lists the second keys. With an empty queue only the volume, mute and mode keys (and `o`/`O`, `q`) do something on the queue; the modes and the volume then apply to what you add next.
+`g g` is two presses of `g`; `g l`, `g y`, `g s`, `g m`, `g L` and `g a` are `g` and the second key. `s` starts the [selection](#selecting-rows) keys and `S` the [sort](#sorting-a-list) keys the same way. A `g` followed by any other key does what that key does. Wait after `g` and a [hint](#key-hints) lists the second keys. With an empty queue only the volume, mute and mode keys (and `o`/`O`, `q`) do something on the queue; the modes and the volume then apply to what you add next.
 
 While a popup is open, only its own keys act (see [Actions](#actions)); `space`, `n`, `q` and the others do not reach the player. Text inputs (the `o`/`O` prompt, the search input, the playlist name, a [filter](#filtering-a-list) while you type it) take every printable key whatever the keymap says.
 
@@ -299,6 +302,42 @@ Left out, with the number hidden in the window's title (`All tracks (548 · 37 h
 **The title** shows the filter and how many rows match: `Collected Tracks (548 · /love · 12 matches)`, `Queue (40 · /veil · 9 matches)`; while you type, a cursor follows the text. When nothing matches, the window says `No rows match "xyz"`. On the queue the entries keep their queue positions, and `Suggested` shows only when a suggested entry matches.
 
 **Lists that load as you scroll.** A filter looks at the rows loaded so far, and loads more on its own: while fewer matches than a window's height lie below the cursor, the next page is fetched, one at a time, until enough rows match or the list is complete (`Loading more…` under the matches meanwhile). `esc` stops it.
+
+## Sorting a list
+
+`S` and a second key sorts the focused window of tracks; `S l a` and `S l r` sort the library. A sort is only the order the window shows its rows in: it changes nothing on Tidal, in the queue or in another client, and each window has its own.
+
+| Keys | Command | Orders by |
+|---|---|---|
+| `S t` | `SortTrackByTitle` | title, then version, A to Z |
+| `S a` | `SortTrackByArtists` | artist names as shown, then title, A to Z |
+| `S A` | `SortTrackByAlbum` | album title, A to Z (tracks of one album keep their order) |
+| `S d` | `SortTrackByDuration` | shortest first (tracks without a duration last) |
+| `S D` | `SortTrackByAddedDate` | the date the track was added, newest first |
+| `S r` | `ReverseTrackOrder` | reverses what the window shows |
+| `S l a` | `SortLibraryAlphabetically` | on the library page: playlists and albums by title (albums then by artists), artists by name |
+| `S l r` | `SortLibraryByRecent` | on the library page: back to recently added first |
+
+```
+│┌Favorite tracks (548 · by title, reversed)──────────────────────────────────┐│
+││  1    Zombie                  The Cranberries    No Need to Argue    5:06││
+││  2    Yellow                  Coldplay           Parachutes          4:29││
+│…                                                                           │
+```
+
+**Where it works.** The track sorts act on a window of tracks: Collected Tracks, an album's or a playlist's tracks, the artist page's *Top tracks* and *All tracks*, the search page's *Tracks*, a mix's and a radio's tracks. On any other window (albums, playlists, artists, mixes, the queue, a page still loading) they do nothing, and the [keys help](#the-keys-help) dims them. `S D` needs dates, which only Collected Tracks and a playlist's tracks have: elsewhere the message row says `This list has no added dates`. The library sorts act from any window of the library page, sort its Playlists, Albums and Artists windows at once, and do nothing on other pages; Collected Tracks stays first in Playlists.
+
+**Order and Tidal's order.** Text is compared ignoring case (`abba` and `ABBA` are equal; `Ásgeir` comes after `Zola`, as accents are not folded), and rows with equal keys keep Tidal's order. `S r` on a sorted window flips it between ascending and reversed; on a window in Tidal's order it shows that order reversed (the oldest favorites first, a playlist from its end). Press the active key again (`S t` on a window sorted by title) and the window returns to Tidal's order; another key replaces the sort.
+
+**Lists that load as you scroll.** A sort needs the whole list, so on a list that is not complete it first loads it all (`Loading 300 of 1 234…` in the message row; `Esc` cancels, and nothing is sorted), then sorts. A failed load sorts nothing.
+
+**The rows.** The cursor stays on its track, wherever it moves to. A [filter](#filtering-a-list) and the [role filter](#the-role-filter) apply to the sorted rows, and row numbers count the rows shown. `Enter` on a track plays **the rows as shown**, so a sorted list plays in its sorted order; `Z` and *Add to playlist…* on a whole list still send it in Tidal's order. A [selection](#selecting-rows) keeps its rows through a sort, and `s a` plays or queues them in the order shown. A removal (`d d`, `d s`) acts on the row you see. `C-k`/`C-j` refuse to move tracks in a sorted window and say `Clear the sort to move tracks`: press the active sort key again first.
+
+**The title** says how the window is sorted: `Favorite tracks (548 · by title)`, `Favorite tracks (548 · by title, reversed)`, `Tracks (12 · reversed)` (Tidal's order reversed), and with a kept filter `Favorite tracks (548 · by artists · /love · 12 matches)`. The names are `by title`, `by artists`, `by album`, `by duration`, `by added date`, and `by name` in the library.
+
+**How long it lasts.** A track window's sort belongs to its page, as a filter does: going back and forward keeps it, a page fetched again (a reconnect, a playlist edit) keeps it and sorts the new rows, a newly opened page starts in Tidal's order and a new search clears the search page's. The library's sort lasts for the run: `g l` opens the library as you left it. Nothing is remembered across runs.
+
+The keys are the defaults; bind them in `keymap.toml` as any command ([Configuration](config.md#commands)). A spotify-player `keymap.toml` that binds the sorts under `s` still loads: its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`) with the usual notice.
 
 ## Selecting rows
 

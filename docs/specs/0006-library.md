@@ -379,7 +379,7 @@ Verified from tidalt's code and history (2026-10-07): the list under "What tidal
 - Renaming playlists, editing their descriptions, reordering their tracks, making a playlist public (0022); playlist folders (#87)
 - Caching pages or images, remembering the page history across runs (0009 left both out)
 - Cover art on pages (0004's placement rule applies when it comes)
-- Sorting and filtering lists (spotify-player's `s t`, `/` in a page), the help popup (`?`), configurable keys and page percentages (0008)
+- Sorting (spotify-player's `s t`: [0031](0031-sort.md)) and filtering lists (`/` in a page), the help popup (`?`), configurable keys and page percentages (0008)
 - Jumping to the playing track in its list (spotify-player's `g c`), the "currently playing context" page (`g space`)
 - One-shot `playback` commands for the library (e.g. `playback load --favorites`)
 

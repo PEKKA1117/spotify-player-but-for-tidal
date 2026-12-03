@@ -110,6 +110,9 @@
 | `s m` | `SelectMotion`* | 動作模式開啟／關閉：起點與游標之間的列都會被選取 |
 | `s a` | `SelectionActions`* | 對選取的列執行動作 |
 | `d s` | `RemoveSelection`* | 在列出這些列的 [`y/n` 詢問](#confirming-removals)之後，把選取的列從所在清單移除 |
+| `S t` / `S a` / `S A` / `S d` / `S D` | `SortTrackByTitle`* / `SortTrackByArtists`* / `SortTrackByAlbum`* / `SortTrackByDuration`* / `SortTrackByAddedDate`* | 依曲名、藝人、專輯、長度、加入日期[排序](#sorting-a-list)焦點的曲目視窗 |
+| `S r` | `ReverseTrackOrder`* | 反轉焦點曲目視窗顯示的順序 |
+| `S l a` / `S l r` | `SortLibraryAlphabetically`* / `SortLibraryByRecent`* | 在音樂庫頁面：依名稱排序它的三個視窗，或回到最近加入的在前 |
 | `z` | `Queue` | 開啟佇列頁面 |
 | `g l` | `LibraryPage` | 開啟音樂庫 |
 | `g y` | `LikedTrackPage` | 開啟 [Collected Tracks](#the-library-and-collected-tracks) |
@@ -134,7 +137,7 @@
 | `?`, `C-h` | `OpenCommandHelp` | [按鍵說明](#the-keys-help) |
 | `q`, `C-c` | `Quit` | 離開（連上播放器的 TUI 會中斷連線；播放器繼續播放） |
 
-`g g` 是按兩次 `g`；`g l`、`g y`、`g s`、`g m`、`g b`、`g L` 與 `g a` 是先按 `g` 再按第二個鍵；`s` 以同樣的方式開頭[選取](#selecting-rows)的按鍵。`g` 之後若接其他按鍵，就執行那個按鍵原本的作用。按下 `g` 後稍候，會有[提示](#key-hints)列出可接的第二個鍵。佇列為空時，在佇列上只有音量、靜音與模式按鍵（以及 `o`/`O`、`q`）有作用；此時設定的模式與音量會套用到之後加入的內容。
+`g g` 是按兩次 `g`；`g l`、`g y`、`g s`、`g m`、`g b`、`g L` 與 `g a` 是先按 `g` 再按第二個鍵；`s` 以同樣的方式開頭[選取](#selecting-rows)的按鍵，`S` 則開頭[排序](#sorting-a-list)的按鍵。`g` 之後若接其他按鍵，就執行那個按鍵原本的作用。按下 `g` 後稍候，會有[提示](#key-hints)列出可接的第二個鍵。佇列為空時，在佇列上只有音量、靜音與模式按鍵（以及 `o`/`O`、`q`）有作用；此時設定的模式與音量會套用到之後加入的內容。
 
 彈出視窗開啟時，只有它自己的按鍵有作用（見[動作](#actions)）；`space`、`n`、`q` 等按鍵不會傳到播放器。文字輸入框（`o`/`O` 的輸入提示、搜尋輸入框、播放清單名稱、正在輸入的[篩選](#filtering-a-list)）會接收所有可列印的按鍵，不受按鍵對應影響。
 
@@ -314,6 +317,43 @@ Collected Tracks 頁面（`g y`，或在釘選列上按 `Enter`）像其他曲�
 **標題**會顯示篩選與符合的列數：`Collected Tracks (548 · /love · 12 matches)`、`Queue (40 · /veil · 9 matches)`；輸入時，文字後面會有游標。沒有符合的列時，視窗會顯示 `No rows match "xyz"`。在佇列上，項目保留它們在佇列中的位置編號，且只有在有推薦項目符合時才會顯示 `Suggested`。
 
 **隨捲動載入的清單。** 篩選只比對目前已載入的列，但會自動載入更多：只要游標下方符合的列少於一個視窗的高度，就會一次一頁地載入下一頁，直到符合的列足夠或清單已完整（期間符合的列下方會顯示 `Loading more…`）。`esc` 會停止載入。
+
+<a id="sorting-a-list"></a>
+## 排序清單
+
+`S` 加上第二個鍵會排序焦點的曲目視窗；`S l a` 與 `S l r` 排序音樂庫。排序只是視窗顯示列的順序：不會改變 Tidal、佇列或其他客戶端上的任何東西，且每個視窗有自己的排序。
+
+| 按鍵 | 指令 | 排序依據 |
+|---|---|---|
+| `S t` | `SortTrackByTitle` | 曲名，再依版本，A 到 Z |
+| `S a` | `SortTrackByArtists` | 顯示的藝人名稱，再依曲名，A 到 Z |
+| `S A` | `SortTrackByAlbum` | 專輯名稱，A 到 Z（同一張專輯的曲目維持原本順序） |
+| `S d` | `SortTrackByDuration` | 最短的在前（沒有長度的曲目排最後） |
+| `S D` | `SortTrackByAddedDate` | 曲目的加入日期，最新的在前 |
+| `S r` | `ReverseTrackOrder` | 反轉視窗目前顯示的順序 |
+| `S l a` | `SortLibraryAlphabetically` | 在音樂庫頁面：播放清單與專輯依名稱（專輯再依藝人），藝人依名字 |
+| `S l r` | `SortLibraryByRecent` | 在音樂庫頁面：回到最近加入的在前 |
+
+```
+│┌Favorite tracks (548 · by title, reversed)──────────────────────────────────┐│
+││  1    Zombie                  The Cranberries    No Need to Argue    5:06││
+││  2    Yellow                  Coldplay           Parachutes          4:29││
+│…                                                                           │
+```
+
+**作用的地方。** 曲目排序作用於曲目視窗：Collected Tracks、專輯或播放清單的曲目、藝人頁面的 *Top tracks* 與 *All tracks*、搜尋頁面的 *Tracks*、mix 與電台的曲目。在其他視窗（專輯、播放清單、藝人、mix、佇列、仍在載入的頁面）上它們什麼也不做，且[按鍵說明](#the-keys-help)會將它們顯示為暗色。`S D` 需要日期，只有 Collected Tracks 與播放清單的曲目有：其他地方訊息列會顯示 `This list has no added dates`。音樂庫的排序可從音樂庫頁面的任何視窗使用，會同時排序 Playlists、Albums 與 Artists 三個視窗，在其他頁面上什麼也不做；Collected Tracks 仍固定在 Playlists 的最前面。
+
+**順序與 Tidal 的順序。** 文字比較不分大小寫（`abba` 與 `ABBA` 相等；`Ásgeir` 排在 `Zola` 之後，因為不折疊重音符號），鍵相同的列維持 Tidal 的順序。已排序視窗上的 `S r` 會在升冪與反轉之間切換；在 Tidal 順序的視窗上，它顯示反轉的 Tidal 順序（最舊的收藏在前、播放清單從尾端開始）。再按一次目前使用的排序鍵（在依曲名排序的視窗上按 `S t`），視窗就回到 Tidal 的順序；按另一個鍵則換成該排序。
+
+**隨捲動載入的清單。** 排序需要整份清單，因此在尚未完整的清單上，會先載入全部（訊息列顯示 `Loading 300 of 1 234…`；`Esc` 取消，且不排序），再排序。載入失敗則不排序。
+
+**列。** 游標會留在原本的曲目上，不論它移到哪裡。[篩選](#filtering-a-list)與[角色篩選](#the-role-filter)套用於排序後的列，列號從顯示的列開始計算。在曲目上按 `Enter` 會播放**顯示的列**，所以排序過的清單依排序後的順序播放；對整份清單按 `Z` 與 *Add to playlist…* 仍以 Tidal 的順序送出。[選取](#selecting-rows)的列在排序後仍然保留，`s a` 會依顯示的順序播放或加入佇列。移除（`d d`、`d s`）作用於你看到的那一列。在已排序的視窗中，`C-k`/`C-j` 不會移動曲目並顯示 `Clear the sort to move tracks`：先再按一次目前使用的排序鍵。
+
+**標題**會說明視窗如何排序：`Favorite tracks (548 · by title)`、`Favorite tracks (548 · by title, reversed)`、`Tracks (12 · reversed)`（反轉的 Tidal 順序），保留篩選時為 `Favorite tracks (548 · by artists · /love · 12 matches)`。名稱有 `by title`、`by artists`、`by album`、`by duration`、`by added date`，音樂庫中則是 `by name`。
+
+**維持多久。** 曲目視窗的排序屬於它所在的頁面，和篩選一樣：返回與前進會保留它，重新載入的頁面（重新連線、編輯播放清單）會保留它並排序新的列，新開啟的頁面從 Tidal 的順序開始，新的搜尋會清除搜尋頁面的排序。音樂庫的排序則在這次執行期間保留：`g l` 會依你離開時的樣子開啟音樂庫。跨執行不會記住任何排序。
+
+這些是預設按鍵；可像任何指令一樣在 `keymap.toml` 中綁定（[設定](config.md#commands)）。把排序綁在 `s` 之下的 spotify-player `keymap.toml` 仍可載入：其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），並顯示一般的通知。
 
 <a id="selecting-rows"></a>
 ## 選取多列
