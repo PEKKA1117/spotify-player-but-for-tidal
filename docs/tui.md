@@ -319,7 +319,7 @@ Left out, with the number hidden in the window's title (`All tracks (548 · 37 h
 | `S l r` | `SortLibraryByRecent` | on the library page: back to recently added first |
 
 ```
-│┌Favorite tracks (548 · by title, reversed)──────────────────────────────────┐│
+│┌Collected Tracks (548 · by title, reversed)─────────────────────────────────┐│
 ││  1    Zombie                  The Cranberries    No Need to Argue    5:06││
 ││  2    Yellow                  Coldplay           Parachutes          4:29││
 │…                                                                           │
@@ -333,11 +333,11 @@ Left out, with the number hidden in the window's title (`All tracks (548 · 37 h
 
 **The rows.** The cursor stays on its track, wherever it moves to. A [filter](#filtering-a-list) and the [role filter](#the-role-filter) apply to the sorted rows, and row numbers count the rows shown. `Enter` on a track plays **the rows as shown**, so a sorted list plays in its sorted order; `Z` and *Add to playlist…* on a whole list still send it in Tidal's order. A [selection](#selecting-rows) keeps its rows through a sort, and `s a` plays or queues them in the order shown. A removal (`d d`, `d s`) acts on the row you see. `C-k`/`C-j` refuse to move tracks in a sorted window and say `Clear the sort to move tracks`: press the active sort key again first.
 
-**The title** says how the window is sorted: `Favorite tracks (548 · by title)`, `Favorite tracks (548 · by title, reversed)`, `Tracks (12 · reversed)` (Tidal's order reversed), and with a kept filter `Favorite tracks (548 · by artists · /love · 12 matches)`. The names are `by title`, `by artists`, `by album`, `by duration`, `by added date`, and `by name` in the library.
+**The title** says how the window is sorted: `Collected Tracks (548 · by title)`, `Collected Tracks (548 · by title, reversed)`, `Tracks (12 · reversed)` (Tidal's order reversed), and with a kept filter `Collected Tracks (548 · by artists · /love · 12 matches)`. The names are `by title`, `by artists`, `by album`, `by duration`, `by added date`, and `by name` in the library.
 
 **How long it lasts.** A track window's sort belongs to its page, as a filter does: going back and forward keeps it, a page fetched again (a reconnect, a playlist edit) keeps it and sorts the new rows, a newly opened page starts in Tidal's order and a new search clears the search page's. The library's sort lasts for the run: `g l` opens the library as you left it. Nothing is remembered across runs.
 
-The keys are the defaults; bind them in `keymap.toml` as any command ([Configuration](config.md#commands)). A spotify-player `keymap.toml` that binds the sorts under `s` still loads: its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`) with the usual notice.
+The keys are the defaults; bind them in `keymap.toml` as any command ([Configuration](config.md#commands)). A spotify-player `keymap.toml` that binds the sorts under `s` still loads: its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`), with no notice, as any binding of a default's own keys does.
 
 ## Selecting rows
 

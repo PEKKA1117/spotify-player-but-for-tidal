@@ -406,7 +406,7 @@ These are skipped, not errors, so a spotify-player `keymap.toml` can be copied a
 
 A misspelt name (`NxtTrack`) is still an error.
 
-The eight sort commands (`SortTrackByTitle`, `SortTrackByArtists`, `SortTrackByAlbum`, `SortTrackByDuration`, `SortTrackByAddedDate`, `ReverseTrackOrder`, `SortLibraryAlphabetically`, `SortLibraryByRecent`) are supported, under `S` ([Sorting a list](tui.md#sorting-a-list)). A spotify-player `keymap.toml` binds them under `s`; that loads too, and its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`) with the usual notice.
+The eight sort commands (`SortTrackByTitle`, `SortTrackByArtists`, `SortTrackByAlbum`, `SortTrackByDuration`, `SortTrackByAddedDate`, `ReverseTrackOrder`, `SortLibraryAlphabetically`, `SortLibraryByRecent`) are supported, under `S` ([Sorting a list](tui.md#sorting-a-list)). A spotify-player `keymap.toml` binds them under `s`; that loads too, and its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`), with no notice, as any binding of a default's own keys does.
 
 ## Errors
 

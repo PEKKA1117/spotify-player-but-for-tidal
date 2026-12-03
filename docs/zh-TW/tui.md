@@ -335,7 +335,7 @@ Collected Tracks 頁面（`g y`，或在釘選列上按 `Enter`）像其他曲�
 | `S l r` | `SortLibraryByRecent` | 在音樂庫頁面：回到最近加入的在前 |
 
 ```
-│┌Favorite tracks (548 · by title, reversed)──────────────────────────────────┐│
+│┌Collected Tracks (548 · by title, reversed)─────────────────────────────────┐│
 ││  1    Zombie                  The Cranberries    No Need to Argue    5:06││
 ││  2    Yellow                  Coldplay           Parachutes          4:29││
 │…                                                                           │
@@ -349,11 +349,11 @@ Collected Tracks 頁面（`g y`，或在釘選列上按 `Enter`）像其他曲�
 
 **列。** 游標會留在原本的曲目上，不論它移到哪裡。[篩選](#filtering-a-list)與[角色篩選](#the-role-filter)套用於排序後的列，列號從顯示的列開始計算。在曲目上按 `Enter` 會播放**顯示的列**，所以排序過的清單依排序後的順序播放；對整份清單按 `Z` 與 *Add to playlist…* 仍以 Tidal 的順序送出。[選取](#selecting-rows)的列在排序後仍然保留，`s a` 會依顯示的順序播放或加入佇列。移除（`d d`、`d s`）作用於你看到的那一列。在已排序的視窗中，`C-k`/`C-j` 不會移動曲目並顯示 `Clear the sort to move tracks`：先再按一次目前使用的排序鍵。
 
-**標題**會說明視窗如何排序：`Favorite tracks (548 · by title)`、`Favorite tracks (548 · by title, reversed)`、`Tracks (12 · reversed)`（反轉的 Tidal 順序），保留篩選時為 `Favorite tracks (548 · by artists · /love · 12 matches)`。名稱有 `by title`、`by artists`、`by album`、`by duration`、`by added date`，音樂庫中則是 `by name`。
+**標題**會說明視窗如何排序：`Collected Tracks (548 · by title)`、`Collected Tracks (548 · by title, reversed)`、`Tracks (12 · reversed)`（反轉的 Tidal 順序），保留篩選時為 `Collected Tracks (548 · by artists · /love · 12 matches)`。名稱有 `by title`、`by artists`、`by album`、`by duration`、`by added date`，音樂庫中則是 `by name`。
 
 **維持多久。** 曲目視窗的排序屬於它所在的頁面，和篩選一樣：返回與前進會保留它，重新載入的頁面（重新連線、編輯播放清單）會保留它並排序新的列，新開啟的頁面從 Tidal 的順序開始，新的搜尋會清除搜尋頁面的排序。音樂庫的排序則在這次執行期間保留：`g l` 會依你離開時的樣子開啟音樂庫。跨執行不會記住任何排序。
 
-這些是預設按鍵；可像任何指令一樣在 `keymap.toml` 中綁定（[設定](config.md#commands)）。把排序綁在 `s` 之下的 spotify-player `keymap.toml` 仍可載入：其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），並顯示一般的通知。
+這些是預設按鍵；可像任何指令一樣在 `keymap.toml` 中綁定（[設定](config.md#commands)）。把排序綁在 `s` 之下的 spotify-player `keymap.toml` 仍可載入：其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），不會顯示通知，和綁定任何預設本身的按鍵一樣。
 
 <a id="selecting-rows"></a>
 ## 選取多列

@@ -421,7 +421,7 @@ target = "PlayingTrack"       # or "SelectedItem" (the default)
 
 拼錯的名稱（`NxtTrack`）仍然是錯誤。
 
-八個排序命令（`SortTrackByTitle`、`SortTrackByArtists`、`SortTrackByAlbum`、`SortTrackByDuration`、`SortTrackByAddedDate`、`ReverseTrackOrder`、`SortLibraryAlphabetically`、`SortLibraryByRecent`）都支援，按鍵在 `S` 之下（[排序清單](tui.md#sorting-a-list)）。spotify-player 的 `keymap.toml` 把它們綁在 `s` 之下；那樣一樣能載入，其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），並顯示一般的通知。
+八個排序命令（`SortTrackByTitle`、`SortTrackByArtists`、`SortTrackByAlbum`、`SortTrackByDuration`、`SortTrackByAddedDate`、`ReverseTrackOrder`、`SortLibraryAlphabetically`、`SortLibraryByRecent`）都支援，按鍵在 `S` 之下（[排序清單](tui.md#sorting-a-list)）。spotify-player 的 `keymap.toml` 把它們綁在 `s` 之下；那樣一樣能載入，其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），不會顯示通知，和綁定任何預設本身的按鍵一樣。
 
 <a id="errors"></a>
 ## 錯誤

@@ -2244,9 +2244,11 @@ fn ac8_sort_bindings() {
         Some("keymaps[0]: unknown command \"ReverseOrder\"".to_owned())
     );
 
-    // The file's `s a` drops the default `s a` with 0019's notice.
+    // The file's `s a` replaces the default `s a` silently: rebinding a
+    // default's own sequence is no conflict (0019's AC9 rule).
     assert_eq!(
-        built.notice().as_deref(),
-        Some("keymap.toml: \"s a\" replaces the default \"s a\" (SelectionActions)")
+        bound(&built, "s a"),
+        Some(Binding::Command(C::SortTrackByArtists))
     );
+    assert_eq!(built.notice(), None);
 }
