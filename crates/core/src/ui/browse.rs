@@ -19,6 +19,7 @@ use super::popup::{
     self, Confirmed, DeviceList, MenuAction, PlaylistField, Popup, Removal, RemoveFrom, Removed,
     RemovedTarget, TrackSource, device_rows,
 };
+use super::sort::{self, CLEAR_SORT_TO_MOVE, Sort};
 use super::{Connection, DISCONNECTED, Effect, Key, SHUT_DOWN, State, filter, select};
 
 /// The message of a removal refused because the playlist changed (`412`),
@@ -57,6 +58,11 @@ pub enum Purpose {
         title: String,
         check_duplicates: bool,
     },
+    /// Sorts the window by `sort` (spec 0031).
+    Sort { sort: Option<Sort> },
+    /// Sorts the library page's windows by `sort`, once each is whole
+    /// (spec 0031): the next incomplete one is loaded after this one.
+    SortLibrary { sort: Option<Sort> },
 }
 
 /// A library write waiting for its reply.
@@ -192,7 +198,13 @@ pub(super) fn open(state: &mut State, kind: PageKind) -> Vec<Effect> {
 
 /// Pushes `page` on the history, dropping the oldest page above the queue
 /// past [`MAX_HISTORY`].
-pub(super) fn push(state: &mut State, page: Page) {
+pub(super) fn push(state: &mut State, mut page: Page) {
+    // The library opens sorted as it was left (spec 0031 decision 6).
+    if page.kind == PageKind::Library {
+        for window in &mut page.windows {
+            window.set_sort(state.library_sort);
+        }
+    }
     select::leave_page(state);
     state.history.push(page);
     if state.history.len() > MAX_HISTORY + 1 {
@@ -461,20 +473,50 @@ fn play_from(state: &mut State) -> Vec<Effect> {
         state.message = Some(too_many(total as usize));
         return Vec::new();
     }
-    let loading = matches!(window.load, Load::Loading { .. });
+    load_whole(state, page, focus, Purpose::Play { start })
+}
+
+/// Starts the whole-list load of window `window` of page `page` for
+/// `purpose` (spec 0006 "The whole list is needed"): its next page is
+/// asked for, unless one is on its way. Nothing while disconnected.
+pub(super) fn load_whole(
+    state: &mut State,
+    page: usize,
+    window: usize,
+    purpose: Purpose,
+) -> Vec<Effect> {
+    if !connected(state) {
+        return Vec::new();
+    }
+    let loading = matches!(
+        state.history[page].windows[window].load,
+        Load::Loading { .. }
+    );
     state.whole_list = Some(WholeList {
-        source: WholeListSource::Window {
-            page,
-            window: focus,
-        },
-        purpose: Purpose::Play { start },
+        source: WholeListSource::Window { page, window },
+        purpose,
     });
     let mut effects = Vec::new();
     if !loading {
-        ask_more(state, page, focus, &mut effects);
+        ask_more(state, page, window, &mut effects);
     }
     progress(state);
     effects
+}
+
+/// A sorted window keeps loading until it is whole (spec 0031: a sort
+/// needs the whole list), page after page, without the whole-list load's
+/// keys: after a reload, or the library opened sorted.
+pub(super) fn load_sorted(
+    state: &mut State,
+    page: usize,
+    window: usize,
+    effects: &mut Vec<Effect>,
+) {
+    let w = &state.history[page].windows[window];
+    if w.sorted() && w.total.is_some() && !w.complete() && w.load == Load::Idle {
+        ask_more(state, page, window, effects);
+    }
 }
 
 /// `LoadQueue` of `tracks` from `start`, unless there are too many.
@@ -544,6 +586,11 @@ fn continue_whole_list(state: &mut State, effects: &mut Vec<Effect>) {
         }
         return;
     }
+    // A sorted window plays from the row under the cursor, wherever the
+    // rows that arrived put it (spec 0031).
+    let sorted_start = window
+        .sorted()
+        .then(|| window.track_position(window.cursor));
     let tracks = window.tracks();
     let collected = window.kind == WindowKind::FavoriteTracks
         && matches!(
@@ -554,6 +601,28 @@ fn continue_whole_list(state: &mut State, effects: &mut Vec<Effect>) {
         return;
     };
     state.message = None;
+    if let WholeListSource::Window { page, window } = whole.source {
+        match whole.purpose {
+            Purpose::Sort { sort } => {
+                state.history[page].windows[window].set_sort(sort);
+                return;
+            }
+            Purpose::SortLibrary { sort } => {
+                let next = state.history[page]
+                    .windows
+                    .iter()
+                    .position(|w| !w.complete());
+                match next {
+                    Some(next) => {
+                        effects.extend(load_whole(state, page, next, Purpose::SortLibrary { sort }))
+                    }
+                    None => sort::apply_library(state, page, sort),
+                }
+                return;
+            }
+            _ => {}
+        }
+    }
     // Spec 0028: nothing to send for an empty *Collected Tracks*.
     if collected && tracks.is_empty() {
         state.message = Some("Collected Tracks is empty".to_owned());
@@ -565,12 +634,16 @@ fn continue_whole_list(state: &mut State, effects: &mut Vec<Effect>) {
             // each one again (spec 0028 Bugs).
             effects.push(Effect::Send(Command::AddToQueue { tracks, at }));
         }
-        Purpose::Play { start } => effects.extend(play(state, tracks, start)),
+        Purpose::Play { start } => {
+            effects.extend(play(state, tracks, sorted_start.unwrap_or(start)));
+        }
         Purpose::AddToPlaylist {
             uuid,
             title,
             check_duplicates,
         } => effects.extend(add_tracks(state, uuid, title, tracks, check_duplicates)),
+        // Answered above: a sort's source is a page's window.
+        Purpose::Sort { .. } | Purpose::SortLibrary { .. } => {}
     }
 }
 
@@ -972,6 +1045,11 @@ pub(super) fn move_item(state: &mut State, down: bool) -> Vec<Effect> {
     };
     if window.filter.active() {
         state.message = Some("Clear the filter to move tracks".into());
+        return Vec::new();
+    }
+    // Spec 0031: neighbours on screen are not neighbours in the playlist.
+    if window.sorted() {
+        state.message = Some(CLEAR_SORT_TO_MOVE.into());
         return Vec::new();
     }
     if window.selection.motion() {
@@ -1414,7 +1492,7 @@ pub(super) fn open_picker(state: &mut State, tracks: TrackSource) -> Vec<Effect>
     };
     state.popup = Some(Popup::AddToPlaylist {
         tracks,
-        playlists,
+        playlists: Box::new(playlists),
         cursor: 0,
     });
     effects
@@ -1688,6 +1766,9 @@ pub(super) fn reply(
                 let page = &mut state.history[index];
                 page.apply(data, page_size);
                 first_shown(state, index, &mut effects);
+                for window in 0..state.history[index].windows.len() {
+                    load_sorted(state, index, window, &mut effects);
+                }
             }
             Ok(other) => {
                 state.history[index].load = Load::Failed(format!("Unexpected answer: {other:?}"));
@@ -1734,6 +1815,7 @@ pub(super) fn reply(
                 if ours {
                     continue_whole_list(state, &mut effects);
                 } else {
+                    load_sorted(state, p, w, &mut effects);
                     filter::arrived(state, p, w, &mut effects);
                 }
             }

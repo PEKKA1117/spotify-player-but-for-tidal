@@ -179,6 +179,7 @@ fn page<T>(items: Vec<T>, total: u32) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 

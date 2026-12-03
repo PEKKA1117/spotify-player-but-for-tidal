@@ -81,6 +81,7 @@ fn list<T>(items: Vec<T>, total: u32) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -348,7 +349,7 @@ fn ac1_key_syntax() {
 // --- AC2 ---------------------------------------------------------------------
 
 /// The table of spec 0008 "Commands and their default keys", in order.
-const DEFAULTS: [(&[&str], &str); 57] = [
+const DEFAULTS: [(&[&str], &str); 65] = [
     (&["space"], "ResumePause"),
     (&["n"], "NextTrack"),
     (&["p"], "PreviousTrack"),
@@ -383,6 +384,15 @@ const DEFAULTS: [(&[&str], &str); 57] = [
     (&["d d"], "RemoveSelectedItem"),
     // Spec 0020: `d s` removes the selection.
     (&["d s"], "RemoveSelection"),
+    // Spec 0031: the sorts after `S`.
+    (&["S t"], "SortTrackByTitle"),
+    (&["S a"], "SortTrackByArtists"),
+    (&["S A"], "SortTrackByAlbum"),
+    (&["S d"], "SortTrackByDuration"),
+    (&["S D"], "SortTrackByAddedDate"),
+    (&["S r"], "ReverseTrackOrder"),
+    (&["S l a"], "SortLibraryAlphabetically"),
+    (&["S l r"], "SortLibraryByRecent"),
     (&["g a", "C-space"], "ShowActionsOnSelectedItem"),
     (&["a"], "ShowActionsOnCurrentTrack"),
     (&["tab"], "FocusNextWindow"),
@@ -886,6 +896,20 @@ fn acting(command: UiCommand) -> State {
             press(&mut state, &typed("sc"));
             state
         }
+        // Spec 0031: the track sorts on a playlist's tracks; the library
+        // sorts on the library, sorted by name for `S l r`.
+        C::SortTrackByTitle
+        | C::SortTrackByArtists
+        | C::SortTrackByAlbum
+        | C::SortTrackByDuration
+        | C::SortTrackByAddedDate
+        | C::ReverseTrackOrder => playlist_page(true),
+        C::SortLibraryAlphabetically => library(0, 0),
+        C::SortLibraryByRecent => {
+            let mut state = library(0, 0);
+            press(&mut state, &typed("Sla"));
+            state
+        }
         C::NextTab | C::PreviousTab | C::RoleFilter => {
             let mut state = queue();
             state.history.push(Page::new(PageKind::Artist(1)));
@@ -1337,12 +1361,13 @@ fn ac12_unsupported_notice() {
                 entry("y", "TopTrackPage"),
                 entry("w", "PlayRandom"),
                 // Spec 0017: `SwitchTheme` is a command now; another
-                // skipped name takes its place.
-                entry("v", "SortTrackByTitle"),
+                // skipped name takes its place (and spec 0031's sorts
+                // are commands too).
+                entry("v", "BrowseUserPlaylists"),
             ],
             vec![],
             Some(
-                "keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, SortTrackByTitle",
+                "keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, BrowseUserPlaylists",
             ),
         ),
         (
@@ -2112,4 +2137,116 @@ fn ac5_open_link_from_clipboard_command() {
     assert_eq!(built.notice(), None);
     assert_eq!(bound(&built, "x"), Some(command));
     assert!(!UNSUPPORTED_COMMANDS.contains(&"OpenSpotifyLinkFromClipboard"));
+}
+
+/// Spec 0031 AC8: the eight sorts are commands bound under `S` by default
+/// (no other default starts with `S`), no longer skipped;
+/// spotify-player's `s` bindings of them load, `s a` replacing the
+/// default `SelectionActions` with 0019's notice; `ReverseOrder` is no
+/// name.
+#[test]
+fn ac8_sort_bindings() {
+    use UiCommand as C;
+    let sorts = [
+        ("t", C::SortTrackByTitle),
+        ("a", C::SortTrackByArtists),
+        ("A", C::SortTrackByAlbum),
+        ("d", C::SortTrackByDuration),
+        ("D", C::SortTrackByAddedDate),
+        ("r", C::ReverseTrackOrder),
+        ("l a", C::SortLibraryAlphabetically),
+        ("l r", C::SortLibraryByRecent),
+    ];
+    let defaults = Keymap::default();
+    for (keys, command) in sorts {
+        assert_eq!(
+            bound(&defaults, &format!("S {keys}")),
+            Some(Binding::Command(command)),
+            "S {keys}"
+        );
+        assert!(command.is_sort(), "{command:?}");
+        assert!(
+            !UNSUPPORTED_COMMANDS.contains(&command.name()),
+            "{} still skipped",
+            command.name()
+        );
+    }
+    let under_s: Vec<String> = defaults
+        .bindings()
+        .iter()
+        .filter(|(s, _)| s.keys().first() == Some(&Key::Char('S')))
+        .map(|(s, b)| format!("{s} {}", b.name()))
+        .collect();
+    assert_eq!(
+        under_s,
+        vec![
+            "S t SortTrackByTitle",
+            "S a SortTrackByArtists",
+            "S A SortTrackByAlbum",
+            "S d SortTrackByDuration",
+            "S D SortTrackByAddedDate",
+            "S r ReverseTrackOrder",
+            "S l a SortLibraryAlphabetically",
+            "S l r SortLibraryByRecent",
+        ]
+    );
+
+    // Bound by name in `keymap.toml`: no notice.
+    let built = keymap(
+        sorts
+            .iter()
+            .zip('a'..)
+            .map(|((_, command), c)| entry(&format!("M-{c}"), command.name()))
+            .collect(),
+        vec![],
+    );
+    assert_eq!(built.notice(), None);
+    assert!(built.unsupported().is_empty());
+    for ((_, command), c) in sorts.iter().zip('a'..) {
+        assert_eq!(
+            bound(&built, &format!("M-{c}")),
+            Some(Binding::Command(*command)),
+            "M-{c}"
+        );
+    }
+
+    // spotify-player's own keys, under `s`.
+    let spotify: Vec<KeymapEntry> = sorts
+        .iter()
+        .map(|(keys, command)| entry(&format!("s {keys}"), command.name()))
+        .collect();
+    let built = keymap(spotify, vec![]);
+    for (keys, command) in sorts {
+        assert_eq!(
+            bound(&built, &format!("s {keys}")),
+            Some(Binding::Command(command)),
+            "s {keys}"
+        );
+    }
+    for (keys, command) in [
+        ("s c", C::SelectCurrent),
+        ("s j", C::SelectDown),
+        ("s k", C::SelectUp),
+        ("s m", C::SelectMotion),
+    ] {
+        assert_eq!(
+            bound(&built, keys),
+            Some(Binding::Command(command)),
+            "{keys}"
+        );
+    }
+
+    // `ReverseOrder` (spotify-player's README) is no name.
+    assert_eq!(
+        build(&file(vec![entry("x", "ReverseOrder")], vec![]))
+            .err()
+            .map(|e| e.to_string()),
+        Some("keymaps[0]: unknown command \"ReverseOrder\"".to_owned())
+    );
+
+    // The file's `s a` drops the default `s a` with 0019's notice.
+    assert_eq!(
+        built.notice().as_deref(),
+        Some("keymap.toml: \"s a\" replaces the default \"s a\" (SelectionActions)")
+    );
 }

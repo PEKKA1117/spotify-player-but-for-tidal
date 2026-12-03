@@ -17,6 +17,7 @@ use super::logs::LogsView;
 use super::lyrics::LyricsView;
 use super::search::{Search, SearchFocus};
 use super::select::Selection;
+use super::sort::{self, Sort};
 
 /// The history keeps at most this many pages above the queue (the queue at
 /// the bottom is never dropped).
@@ -461,6 +462,20 @@ pub struct Window {
     /// each once a row of its identity loads (spec 0020 "Failed rows and
     /// reloads"); kept through a reload.
     pub reselect: Vec<RowKey>,
+    /// Each loaded row's added date ([`ListPage::added`], spec 0031),
+    /// `None` where it has none; one per loaded row.
+    pub added: Vec<Option<i64>>,
+    /// The order the rows show in (spec 0031); `None`: Tidal's. Set
+    /// through [`Window::set_sort`] so the rows shown follow.
+    pub sort: Option<Sort>,
+    /// Every loaded row (indices into `rows`) in the sort's order, sorted
+    /// once per sort change or page arrival; `None` without a sort. The
+    /// rows shown (`shown`) are taken from it.
+    order: Option<Vec<usize>>,
+    /// The row the cursor was on when a sorted window was reloaded: the
+    /// cursor goes back to it when it loads again (spec 0031 "Edge
+    /// cases").
+    keep: Option<RowKey>,
 }
 
 impl Window {
@@ -492,6 +507,7 @@ impl Window {
             list,
             rows,
             positions: Vec::new(),
+            added: Vec::new(),
             total: None,
             hidden: 0,
             next_offset: 0,
@@ -503,6 +519,9 @@ impl Window {
             shown: None,
             selection: Selection::default(),
             reselect: Vec::new(),
+            sort: None,
+            order: None,
+            keep: None,
         }
     }
 
@@ -579,9 +598,36 @@ impl Window {
         }
     }
 
+    /// Whether the window shows its rows in another order than Tidal's
+    /// (spec 0031).
+    pub fn sorted(&self) -> bool {
+        self.sort.is_some()
+    }
+
+    /// The sort in the window's title (`by title, reversed`, spec 0031
+    /// "Drawing"); `None` in Tidal's order.
+    pub fn sort_label(&self) -> Option<String> {
+        self.sort.map(Sort::label)
+    }
+
+    /// Each loaded row's place in the order shown, the rows a filter
+    /// hides included (indexed like `rows`): its index in Tidal's order.
+    pub fn ranks(&self) -> Vec<usize> {
+        match &self.order {
+            Some(order) => {
+                let mut ranks = vec![0; order.len()];
+                for (rank, &row) in order.iter().enumerate() {
+                    ranks[row] = rank;
+                }
+                ranks
+            }
+            None => (0..self.rows.len()).collect(),
+        }
+    }
+
     /// The indices (into `rows`) of the rows shown: all of them, or those
     /// with a checked role category (*All tracks*) and matching the text
-    /// filter.
+    /// filter, in the sort's order (spec 0031).
     pub fn visible(&self) -> Vec<usize> {
         if let Some(shown) = &self.shown {
             return shown.clone();
@@ -591,20 +637,57 @@ impl Window {
             .collect()
     }
 
-    /// Recomputes the rows shown (after the rows, the role filter or the
-    /// text filter changed).
+    /// Recomputes the rows shown (after the rows, the role filter, the
+    /// text filter or the sort changed), in the sort's order.
     pub(super) fn refilter(&mut self) {
-        self.shown = self.filtering().then(|| {
-            (0..self.rows.len())
+        let filtering = self.filtering();
+        if !filtering && self.order.is_none() {
+            self.shown = None;
+            return;
+        }
+        let all: Vec<usize> = match &self.order {
+            Some(order) => order.clone(),
+            None => (0..self.rows.len()).collect(),
+        };
+        self.shown = Some(
+            all.into_iter()
                 .filter(|&i| {
                     self.role_shown(i)
-                        && self
-                            .rows
-                            .get(i)
-                            .is_some_and(|row| filter::matches(row, &self.filter.text))
+                        && (!filtering
+                            || self
+                                .rows
+                                .get(i)
+                                .is_some_and(|row| filter::matches(row, &self.filter.text)))
                 })
-                .collect()
-        });
+                .collect(),
+        );
+    }
+
+    /// Sorts the rows again (after the rows or the sort changed), then
+    /// recomputes the rows shown.
+    fn resort(&mut self) {
+        self.order = self
+            .sort
+            .map(|s| sort::order(&self.rows, &self.added, s.key, s.reversed));
+        self.refilter();
+    }
+
+    /// The place among the rows shown of loaded row `row`.
+    fn shown_at(&self, row: usize) -> Option<usize> {
+        match &self.shown {
+            Some(shown) => shown.iter().position(|&i| i == row),
+            None => self.visible().iter().position(|&i| i == row),
+        }
+    }
+
+    /// Sets the sort (spec 0031): the cursor stays on its row, or at the
+    /// top with none.
+    pub(super) fn set_sort(&mut self, sort: Option<Sort>) {
+        let under = self.index(self.cursor);
+        self.sort = sort;
+        self.keep = None;
+        self.resort();
+        self.cursor = under.and_then(|row| self.shown_at(row)).unwrap_or(0);
     }
 
     /// Sets the text filter's text: the cursor stays on its row when it is
@@ -745,6 +828,7 @@ impl Window {
                 },
             );
             self.positions.insert(0, 0);
+            self.added.insert(0, None);
         }
     }
 
@@ -752,14 +836,18 @@ impl Window {
     /// selection of them (spec 0020); the cursor, the role filter, the
     /// text filter and the rows waiting to be selected again stay.
     pub(super) fn reset(&mut self) {
+        if self.sorted() && self.keep.is_none() {
+            self.keep = self.selected().map(Row::key);
+        }
         self.rows = self.rows.emptied();
         self.selection = Selection::default();
         self.positions.clear();
+        self.added.clear();
         self.total = None;
         self.hidden = 0;
         self.next_offset = 0;
         self.load = Load::Idle;
-        self.refilter();
+        self.resort();
     }
 
     /// Moves loaded row `row` to its neighbour's place `to`, as Tidal moves
@@ -768,6 +856,7 @@ impl Window {
         if let Rows::Tracks(rows) = &mut self.rows {
             rows.swap(row, to);
         }
+        self.added.swap(row, to);
         let (from_at, to_at) = (self.positions[row], self.positions[to]);
         self.positions[row] = if from_at < to_at {
             to_at - 1
@@ -782,9 +871,10 @@ impl Window {
     /// what was asked. A page of another row type is ignored.
     pub(super) fn append(&mut self, items: ListItems, limit: u32) {
         let loaded = self.rows.len();
+        let under = self.index(self.cursor);
         fn add<T: Clone>(
             rows: &mut Vec<T>,
-            positions: &mut Vec<u32>,
+            (positions, added): (&mut Vec<u32>, &mut Vec<Option<i64>>),
             page: &ListPage<T>,
             key: impl Fn(&T) -> RowKey,
         ) {
@@ -793,12 +883,13 @@ impl Window {
                 if known.insert(key(item)) {
                     rows.push(item.clone());
                     positions.push(page.offset + i as u32);
+                    added.push(page.added.get(i).copied().flatten());
                 }
             }
         }
         fn add_by_position<T: Clone>(
             rows: &mut Vec<T>,
-            positions: &mut Vec<u32>,
+            (positions, added): (&mut Vec<u32>, &mut Vec<Option<i64>>),
             page: &ListPage<T>,
         ) {
             for (i, item) in page.items.iter().enumerate() {
@@ -806,45 +897,47 @@ impl Window {
                 if !positions.contains(&position) {
                     rows.push(item.clone());
                     positions.push(position);
+                    added.push(page.added.get(i).copied().flatten());
                 }
             }
         }
+        let at = (&mut self.positions, &mut self.added);
         let by_position = matches!(self.list, ListRef::PlaylistTracks(_));
         let (offset, total, hidden) = match (&mut self.rows, &items) {
             (Rows::Tracks(rows), ListItems::Tracks(page)) if by_position => {
-                add_by_position(rows, &mut self.positions, page);
+                add_by_position(rows, at, page);
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Tracks(rows), ListItems::Tracks(page)) => {
-                add(rows, &mut self.positions, page, |t| Row::Track(t).key());
+                add(rows, at, page, |t| Row::Track(t).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Albums(rows), ListItems::Albums(page)) => {
-                add(rows, &mut self.positions, page, |a| Row::Album(a).key());
+                add(rows, at, page, |a| Row::Album(a).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Playlists(rows), ListItems::Playlists(page)) => {
-                add(rows, &mut self.positions, page, |p| Row::Playlist(p).key());
+                add(rows, at, page, |p| Row::Playlist(p).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Artists(rows), ListItems::Artists(page)) => {
-                add(rows, &mut self.positions, page, |a| Row::Artist(a).key());
+                add(rows, at, page, |a| Row::Artist(a).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Credits(rows), ListItems::Credits(page)) => {
-                add(rows, &mut self.positions, page, |c| Row::Credit(c).key());
+                add(rows, at, page, |c| Row::Credit(c).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Mixes(rows), ListItems::Mixes(page)) => {
-                add(rows, &mut self.positions, page, |m| Row::Mix(m).key());
+                add(rows, at, page, |m| Row::Mix(m).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Links(rows), ListItems::Links(page)) => {
-                add(rows, &mut self.positions, page, |l| Row::Link(l).key());
+                add(rows, at, page, |l| Row::Link(l).key());
                 (page.offset, page.total, page.hidden)
             }
             (Rows::Mixed(rows), ListItems::Mixed(page)) => {
-                add(rows, &mut self.positions, page, mixed_key);
+                add(rows, at, page, mixed_key);
                 (page.offset, page.total, page.hidden)
             }
             // An empty page of another kind (the API cannot tell an empty
@@ -871,9 +964,35 @@ impl Window {
             self.total = Some(self.rows.len() as u32);
         }
         self.load = Load::Idle;
-        self.refilter();
-        self.cursor = self.cursor.min(self.len().saturating_sub(1));
+        self.resort();
+        self.place_cursor(under);
         self.take_reselect(loaded);
+    }
+
+    /// After rows arrived: the cursor is clamped to the rows shown; in a
+    /// sorted window it stays on its row `under` (or goes back to the row
+    /// it was on before a reload, once that loads).
+    fn place_cursor(&mut self, under: Option<usize>) {
+        let last = self.len().saturating_sub(1);
+        if !self.sorted() {
+            self.cursor = self.cursor.min(last);
+            return;
+        }
+        let kept = self.keep.as_ref().and_then(|key| {
+            (0..self.rows.len()).find(|&i| self.rows.get(i).map(Row::key).as_ref() == Some(key))
+        });
+        if kept.is_some() || self.complete() {
+            self.keep = None;
+        }
+        let row = if self.keep.is_some() {
+            None
+        } else {
+            kept.or(under)
+        };
+        self.cursor = match row.and_then(|row| self.shown_at(row)) {
+            Some(at) => at,
+            None => self.cursor.min(last),
+        };
     }
 
     /// Replaces the rows with `items`, whatever their kind (spec 0024
@@ -883,6 +1002,7 @@ impl Window {
     pub(super) fn replace(&mut self, items: ListItems) {
         self.rows = Rows::empty_like(&items);
         self.positions.clear();
+        self.added.clear();
         self.whole = true;
         self.view_all = ViewAll::Done;
         self.load = Load::Idle;
@@ -937,13 +1057,14 @@ impl Window {
                 if known.insert(Row::Mix(mix).key()) {
                     rows.push(mix.clone());
                     self.positions.push(page.offset + i as u32);
+                    self.added.push(None);
                 }
             }
             self.total = Some(page.total);
             self.hidden += page.hidden;
             self.next_offset = self.next_offset.max(page.total);
             self.load = Load::Idle;
-            self.refilter();
+            self.resort();
             self.cursor = self.cursor.min(self.len().saturating_sub(1));
         }
     }
@@ -1517,6 +1638,7 @@ mod tests {
             total: 3,
             hidden: 0,
             positions: Vec::new(),
+            added: Vec::new(),
         })
     }
 

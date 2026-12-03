@@ -54,6 +54,7 @@ fn list<T>(items: Vec<T>) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 

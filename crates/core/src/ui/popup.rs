@@ -331,8 +331,9 @@ pub enum Popup {
     /// [`Popup::own_playlists`].
     AddToPlaylist {
         tracks: TrackSource,
-        /// The user's playlists, fetched when the popup opens.
-        playlists: Window,
+        /// The user's playlists, fetched when the popup opens (boxed: a
+        /// window is large, and most popups carry none).
+        playlists: Box<Window>,
         cursor: usize,
     },
     /// The one-row prompts of a new playlist: [`PLAYLIST_NAME`], then

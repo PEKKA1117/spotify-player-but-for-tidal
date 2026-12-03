@@ -113,6 +113,7 @@ impl Player {
             total: stored.total,
             hidden: 0,
             positions: Vec::new(),
+            added: Vec::new(),
         }
     }
 
@@ -154,6 +155,7 @@ impl Player {
                     total: self.order.len() as u32,
                     hidden: 0,
                     positions: Vec::new(),
+                    added: Vec::new(),
                 })))
             }
             _ => {

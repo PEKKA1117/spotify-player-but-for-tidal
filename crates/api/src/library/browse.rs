@@ -363,6 +363,7 @@ fn paged<T>(items: Vec<T>, offset: u32, total: u32) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 

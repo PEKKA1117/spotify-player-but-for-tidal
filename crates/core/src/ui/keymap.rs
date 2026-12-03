@@ -283,6 +283,22 @@ pub enum UiCommand {
     /// Removes the selected rows from their list, asking first (spec
     /// 0020); ours.
     RemoveSelection,
+    /// Spec 0031: sorts the focused track window by title.
+    SortTrackByTitle,
+    /// By the artists as shown.
+    SortTrackByArtists,
+    /// By the album.
+    SortTrackByAlbum,
+    /// By the duration.
+    SortTrackByDuration,
+    /// By the date added, newest first.
+    SortTrackByAddedDate,
+    /// Reverses the order the window shows.
+    ReverseTrackOrder,
+    /// Sorts the library's three windows by title or name.
+    SortLibraryAlphabetically,
+    /// Returns the library's windows to Tidal's order (recently added).
+    SortLibraryByRecent,
     ChooseSelected,
     AddSelectedItemToQueue,
     /// Removes the row under the cursor from the list it is in (spec
@@ -326,7 +342,7 @@ pub enum UiCommand {
 }
 
 /// Every command, with its default parameters, in the table's order.
-pub const COMMANDS: [UiCommand; 58] = [
+pub const COMMANDS: [UiCommand; 66] = [
     UiCommand::ResumePause,
     UiCommand::NextTrack,
     UiCommand::PreviousTrack,
@@ -355,6 +371,14 @@ pub const COMMANDS: [UiCommand; 58] = [
     UiCommand::SelectMotion,
     UiCommand::SelectionActions,
     UiCommand::RemoveSelection,
+    UiCommand::SortTrackByTitle,
+    UiCommand::SortTrackByArtists,
+    UiCommand::SortTrackByAlbum,
+    UiCommand::SortTrackByDuration,
+    UiCommand::SortTrackByAddedDate,
+    UiCommand::ReverseTrackOrder,
+    UiCommand::SortLibraryAlphabetically,
+    UiCommand::SortLibraryByRecent,
     UiCommand::ChooseSelected,
     UiCommand::AddSelectedItemToQueue,
     UiCommand::RemoveSelectedItem,
@@ -419,6 +443,14 @@ impl UiCommand {
             Self::SelectMotion => "SelectMotion",
             Self::SelectionActions => "SelectionActions",
             Self::RemoveSelection => "RemoveSelection",
+            Self::SortTrackByTitle => "SortTrackByTitle",
+            Self::SortTrackByArtists => "SortTrackByArtists",
+            Self::SortTrackByAlbum => "SortTrackByAlbum",
+            Self::SortTrackByDuration => "SortTrackByDuration",
+            Self::SortTrackByAddedDate => "SortTrackByAddedDate",
+            Self::ReverseTrackOrder => "ReverseTrackOrder",
+            Self::SortLibraryAlphabetically => "SortLibraryAlphabetically",
+            Self::SortLibraryByRecent => "SortLibraryByRecent",
             Self::ChooseSelected => "ChooseSelected",
             Self::AddSelectedItemToQueue => "AddSelectedItemToQueue",
             Self::RemoveSelectedItem => "RemoveSelectedItem",
@@ -470,6 +502,21 @@ impl UiCommand {
     /// before the last key of its sequence (spec 0020 "Counts").
     pub fn is_counted(self) -> bool {
         matches!(self, Self::SelectDown | Self::SelectUp)
+    }
+
+    /// Whether this is one of the eight sorts (spec 0031).
+    pub fn is_sort(self) -> bool {
+        matches!(
+            self,
+            Self::SortTrackByTitle
+                | Self::SortTrackByArtists
+                | Self::SortTrackByAlbum
+                | Self::SortTrackByDuration
+                | Self::SortTrackByAddedDate
+                | Self::ReverseTrackOrder
+                | Self::SortLibraryAlphabetically
+                | Self::SortLibraryByRecent
+        )
     }
 
     /// The command named `name` with `params` (the inline table's, `None`
@@ -651,7 +698,7 @@ fn digit(key: Key) -> Option<usize> {
 
 /// spotify-player commands without a counterpart here: skipped with a
 /// notice (spec 0008 decision 3).
-pub const UNSUPPORTED_COMMANDS: [&str; 20] = [
+pub const UNSUPPORTED_COMMANDS: [&str; 12] = [
     "PlayRandom",
     "RefreshPlayback",
     "RestartIntegratedClient",
@@ -664,14 +711,6 @@ pub const UNSUPPORTED_COMMANDS: [&str; 20] = [
     "CurrentlyPlayingContextPage",
     "TopTrackPage",
     "RecentlyPlayedTrackPage",
-    "SortTrackByTitle",
-    "SortTrackByArtists",
-    "SortTrackByAlbum",
-    "SortTrackByDuration",
-    "SortTrackByAddedDate",
-    "ReverseTrackOrder",
-    "SortLibraryAlphabetically",
-    "SortLibraryByRecent",
 ];
 
 /// spotify-player actions without a counterpart here: skipped with a
@@ -1028,6 +1067,8 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
     let g = |c: char| KeySequence(vec![Char('g'), Char(c)]);
     let d = |c: char| KeySequence(vec![Char('d'), Char(c)]);
     let s = |c: char| KeySequence(vec![Char('s'), Char(c)]);
+    let sort =
+        |keys: &str| KeySequence(std::iter::once('S').chain(keys.chars()).map(Char).collect());
     let table: Vec<(Vec<KeySequence>, UiCommand)> = vec![
         (vec![one(Char(' '))], C::ResumePause),
         (vec![one(Char('n'))], C::NextTrack),
@@ -1078,6 +1119,15 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
         ),
         (vec![d('d')], C::RemoveSelectedItem),
         (vec![d('s')], C::RemoveSelection),
+        // Spec 0031: the sorts after `S` (spotify-player's second keys).
+        (vec![sort("t")], C::SortTrackByTitle),
+        (vec![sort("a")], C::SortTrackByArtists),
+        (vec![sort("A")], C::SortTrackByAlbum),
+        (vec![sort("d")], C::SortTrackByDuration),
+        (vec![sort("D")], C::SortTrackByAddedDate),
+        (vec![sort("r")], C::ReverseTrackOrder),
+        (vec![sort("la")], C::SortLibraryAlphabetically),
+        (vec![sort("lr")], C::SortLibraryByRecent),
         (vec![g('a'), one(Ctrl(' '))], C::ShowActionsOnSelectedItem),
         (vec![one(Char('a'))], C::ShowActionsOnCurrentTrack),
         (vec![one(Key::Tab)], C::FocusNextWindow),

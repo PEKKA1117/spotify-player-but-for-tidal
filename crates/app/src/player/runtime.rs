@@ -442,7 +442,8 @@ pub enum RuntimeInput {
     LibraryDone {
         client: ClientId,
         id: u64,
-        result: Result<LibraryResponse, String>,
+        /// Boxed: a page is large, and most inputs are small.
+        result: Box<Result<LibraryResponse, String>>,
     },
     /// The hook's failure to say (spec 0025 "Failures").
     HookFailed(String),
@@ -870,7 +871,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             RuntimeInput::Client(input) => self.client_input(input),
             RuntimeInput::Expanded { tag, result } => self.expanded(tag, result),
             RuntimeInput::LibraryDone { client, id, result } => {
-                self.library_done(client, id, result);
+                self.library_done(client, id, *result);
                 Handled::default()
             }
             RuntimeInput::Login { required } => {
@@ -1551,7 +1552,11 @@ impl Jobs for TokioJobs {
         let results = self.results.clone();
         self.runtime.spawn(async move {
             let result = library.request(request, page_size, hidden_words).await;
-            let _ = results.send(RuntimeInput::LibraryDone { client, id, result });
+            let _ = results.send(RuntimeInput::LibraryDone {
+                client,
+                id,
+                result: Box::new(result),
+            });
         });
     }
 
