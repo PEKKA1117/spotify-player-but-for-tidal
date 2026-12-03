@@ -17,6 +17,7 @@ use super::logs::LogsView;
 use super::lyrics::LyricsView;
 use super::search::{Search, SearchFocus};
 use super::select::Selection;
+use super::sort::Sort;
 
 /// The history keeps at most this many pages above the queue (the queue at
 /// the bottom is never dropped).
@@ -461,6 +462,11 @@ pub struct Window {
     /// each once a row of its identity loads (spec 0020 "Failed rows and
     /// reloads"); kept through a reload.
     pub reselect: Vec<RowKey>,
+    /// Each loaded row's added date ([`ListPage::added`], spec 0031),
+    /// `None` where it has none.
+    pub added: Vec<Option<i64>>,
+    /// The order the rows show in (spec 0031); `None`: Tidal's.
+    pub sort: Option<Sort>,
 }
 
 impl Window {
@@ -492,6 +498,7 @@ impl Window {
             list,
             rows,
             positions: Vec::new(),
+            added: Vec::new(),
             total: None,
             hidden: 0,
             next_offset: 0,
@@ -503,6 +510,7 @@ impl Window {
             shown: None,
             selection: Selection::default(),
             reselect: Vec::new(),
+            sort: None,
         }
     }
 
@@ -1517,6 +1525,7 @@ mod tests {
             total: 3,
             hidden: 0,
             positions: Vec::new(),
+            added: Vec::new(),
         })
     }
 

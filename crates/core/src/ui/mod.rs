@@ -52,6 +52,7 @@ pub mod page;
 pub mod popup;
 pub mod search;
 pub mod select;
+pub mod sort;
 pub mod theme;
 
 use std::time::Duration;
@@ -83,6 +84,7 @@ pub use popup::{
 };
 pub use search::{DEFAULT_SEARCH_PAGE_SIZE, MAX_QUERY, Search, SearchFocus};
 pub use select::{Held, Marks, Origin, Selection};
+pub use sort::{Sort, SortKey};
 pub use theme::{Theme, Themes};
 
 /// The configured steps of the volume and seek keys (spec 0004 "Settings").
@@ -274,6 +276,9 @@ pub struct State {
     pub theme: usize,
     /// The log lines the logs page shows and its asking (spec 0027).
     pub logs: logs::LogStore,
+    /// The library page's sort (spec 0031 decision 6): it lasts for the
+    /// run, so `g l` opens the library sorted as it was left.
+    pub library_sort: Option<Sort>,
 }
 
 impl Default for State {
@@ -312,6 +317,7 @@ impl Default for State {
             themes: Themes::default(),
             theme: 0,
             logs: logs::LogStore::default(),
+            library_sort: None,
         }
     }
 }

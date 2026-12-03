@@ -758,6 +758,14 @@ fn text(at: Where, command: UiCommand) -> String {
         C::SelectMotion => owned("motion mode on / off"),
         C::SelectionActions => owned("actions on the selection"),
         C::RemoveSelection => owned("remove the selection"),
+        C::SortTrackByTitle
+        | C::SortTrackByArtists
+        | C::SortTrackByAlbum
+        | C::SortTrackByDuration
+        | C::SortTrackByAddedDate
+        | C::ReverseTrackOrder
+        | C::SortLibraryAlphabetically
+        | C::SortLibraryByRecent => String::new(),
         C::ShowActionsOnCurrentTrack => owned("actions on the playing track"),
         C::FocusNextWindow => owned("next pane"),
         C::FocusPreviousWindow => owned("previous pane"),

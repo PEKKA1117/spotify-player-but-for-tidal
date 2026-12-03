@@ -78,6 +78,7 @@ fn list<T>(items: Vec<T>, offset: u32, total: u32) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -401,6 +402,7 @@ fn all_library_responses() -> Vec<LibraryResponse> {
             ListItems::Credits(ListPage {
                 hidden: 37,
                 positions: Vec::new(),
+                added: Vec::new(),
                 ..list(vec![credited], 50, 548)
             }),
             // 0024 AC1.

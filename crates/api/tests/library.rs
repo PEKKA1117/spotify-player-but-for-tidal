@@ -262,6 +262,7 @@ fn track_page(items: &[u64], offset: u32, total: u32) -> ListItems {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     })
 }
 
@@ -297,6 +298,7 @@ fn album_page(items: Vec<AlbumSummary>, offset: u32, total: u32) -> ListItems {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     })
 }
 
@@ -333,6 +335,7 @@ fn playlist_page(offset: u32, total: u32) -> ListPage<PlaylistSummary> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -343,6 +346,7 @@ fn artist_page(offset: u32, total: u32) -> ListPage<ArtistRef> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -477,6 +481,7 @@ async fn ac4_lists() {
                 total: 14,
                 hidden: 0,
                 positions: Vec::new(),
+                added: Vec::new(),
             }),
         },
         Row {
@@ -523,6 +528,7 @@ async fn ac4_lists() {
                 total: 3,
                 hidden: 0,
                 positions: vec![100, 102],
+                added: Vec::new(),
             }),
         },
         Row {
@@ -564,6 +570,7 @@ async fn ac4_lists() {
                 total: 30,
                 hidden: 0,
                 positions: Vec::new(),
+                added: Vec::new(),
             }),
         },
         // The artist's albums are the plain list, then EPs and singles. Both
@@ -910,6 +917,7 @@ async fn ac5_pages() {
                 total: 12,
                 hidden: 0,
                 positions: Vec::new(),
+                added: Vec::new(),
             },
         })
     );
@@ -943,6 +951,7 @@ async fn ac5_pages() {
                 total: 3,
                 hidden: 0,
                 positions: vec![0, 2],
+                added: Vec::new(),
             },
         })
     );
@@ -1165,6 +1174,7 @@ async fn ac6_credits() {
             // The Atmos-only copy and the instrumental.
             hidden: 2,
             positions: Vec::new(),
+            added: Vec::new(),
         }))
     );
     assert_eq!(
@@ -1236,6 +1246,7 @@ async fn ac6_credits_data_pages() {
         // TV Size.
         hidden: 1,
         positions: Vec::new(),
+        added: Vec::new(),
     }));
 
     // A fresh client at offset 50: the contributor page for the path first.
@@ -1311,6 +1322,7 @@ async fn ac6_credits_data_pages() {
                 total: 0,
                 hidden: 0,
                 positions: Vec::new(),
+                added: Vec::new(),
             })),
             "offset {offset}"
         );
@@ -2170,4 +2182,85 @@ async fn ac4_create_sends_the_description() {
             "title=My+mix&description=For+the+road",
         )]
     );
+}
+
+const PLAYLIST_PAGE: &str = include_str!("fixtures/metadata/playlist_page_with_video.json");
+
+/// Spec 0031 AC2: *Collected Tracks* pages carry each entry's `created`
+/// and a playlist's pages each track item's `dateAdded`, in UTC seconds; a
+/// missing or unreadable date is `None`; other lists carry none.
+#[tokio::test]
+async fn ac2_added_dates() {
+    // 2026-03-02T10:00:00.000+0000, as `tracks_body` writes it.
+    const MARCH_2: i64 = 1_772_445_600;
+    // 2026-09-02T07:58:18.723+0000, the fixture's (milliseconds dropped).
+    const SEPTEMBER_2: i64 = 1_788_335_898;
+    // Favorites whose entries have other dates, or none.
+    let favorites = |created: &[Option<&str>]| -> String {
+        let items: Vec<Value> = created
+            .iter()
+            .enumerate()
+            .map(|(i, created)| {
+                let mut entry = json!({"item": track_json(1001 + i as u64)});
+                if let Some(created) = created {
+                    entry["created"] = json!(created);
+                }
+                entry
+            })
+            .collect();
+        json!({"limit": 100, "offset": 0, "totalNumberOfItems": items.len(), "items": items})
+            .to_string()
+    };
+    // (name, list, path, body, the dates the page carries)
+    let rows: Vec<(&str, ListRef, String, String, Vec<Option<i64>>)> = vec![
+        (
+            "collected tracks: created",
+            ListRef::FavoriteTracks,
+            "/v1/users/1/favorites/tracks".into(),
+            tracks_body(2, &[1001, 1002], "item"),
+            vec![Some(MARCH_2), Some(MARCH_2)],
+        ),
+        (
+            "collected tracks: an offset, a missing and an unreadable date",
+            ListRef::FavoriteTracks,
+            "/v1/users/1/favorites/tracks".into(),
+            favorites(&[
+                Some("2026-10-07T10:00:00.000+0200"),
+                None,
+                Some("yesterday"),
+                Some("2026-10-07T10:00:00Z"),
+            ]),
+            vec![Some(1_791_360_000), None, None, Some(1_791_367_200)],
+        ),
+        (
+            "playlist tracks: dateAdded of the tracks, the video dropped",
+            ListRef::PlaylistTracks(UUID.into()),
+            format!("/v1/playlists/{UUID}/items"),
+            PLAYLIST_PAGE.into(),
+            vec![Some(SEPTEMBER_2); 3],
+        ),
+        (
+            "playlist tracks without dateAdded",
+            ListRef::PlaylistTracks(UUID.into()),
+            format!("/v1/playlists/{UUID}/items"),
+            PLAYLIST_ITEMS.into(),
+            vec![],
+        ),
+        (
+            "album tracks: none",
+            ListRef::AlbumTracks(2001),
+            "/v1/albums/2001/tracks".into(),
+            tracks_body(2, &[1001, 1002], "bare"),
+            vec![],
+        ),
+    ];
+    for (name, list, p, body, want) in rows {
+        let s = Setup::new().await;
+        s.get(&p, None, 200, &body).await;
+        let got = s.ask(more(list, 0, 100)).await;
+        let Ok(LibraryResponse::Items(ListItems::Tracks(page))) = got else {
+            panic!("{name}: {got:?}");
+        };
+        assert_eq!(page.added, want, "{name}");
+    }
 }

@@ -591,3 +591,103 @@ fn ac12_client_connection_states() {
     assert_eq!(press(&mut state, &[Char(' ')]), vec![]);
     assert_eq!(state.connection, Connection::Refused(mismatch.into()));
 }
+
+// --- spec 0031 -------------------------------------------------------------
+
+/// `kind` on top of the queue, its first window holding track 1.
+fn sort_page(kind: PageKind) -> State {
+    let mut state = with(snapshot(&[1], Some(1), PlaybackState::Playing));
+    let mut page = Page::new(kind);
+    page.windows[0].rows = match page.windows[0].rows {
+        Rows::Playlists(_) => Rows::Playlists(Vec::new()),
+        _ => Rows::Tracks(vec![track(1)]),
+    };
+    page.windows[0].total = Some(1);
+    state.history.push(page);
+    state
+}
+
+fn hint(key: &str, text: &str, dim: bool) -> HintEntry {
+    HintEntry {
+        key: key.into(),
+        text: text.into(),
+        dim,
+        more: 0,
+    }
+}
+
+/// Spec 0031 AC9: the hint after `S` lists the track sorts (dim in the
+/// library) and, in the library, `l` as a prefix of 2; after `S l` the two
+/// library sorts; the hint after `s` lists the selection's keys only.
+#[test]
+fn ac9_sort_key_hints() {
+    let s = Key::Char('S');
+    let track_hints = |dim: bool| {
+        vec![
+            hint("t", "sort by title", dim),
+            hint("a", "sort by artists", dim),
+            hint("A", "sort by album", dim),
+            hint("d", "sort by duration", dim),
+            hint("D", "sort by date added", dim),
+            hint("r", "reverse the order", dim),
+        ]
+    };
+    let hints_after = |mut state: State, keys: &[Key]| {
+        press(&mut state, keys);
+        hints(&state)
+    };
+
+    let favorites = sort_page(PageKind::FavoriteTracks);
+    assert_eq!(
+        hints_after(favorites.clone(), &[s]),
+        Some(Hints {
+            prefix: "S".into(),
+            entries: track_hints(false),
+        }),
+        "Collected Tracks"
+    );
+
+    let library = sort_page(PageKind::Library);
+    let mut entries = track_hints(true);
+    entries.push(HintEntry {
+        key: "l".into(),
+        text: String::new(),
+        dim: false,
+        more: 2,
+    });
+    assert_eq!(
+        hints_after(library.clone(), &[s]),
+        Some(Hints {
+            prefix: "S".into(),
+            entries,
+        }),
+        "library"
+    );
+    assert_eq!(
+        hints_after(library, &[s, Key::Char('l')]),
+        Some(Hints {
+            prefix: "S l".into(),
+            entries: vec![
+                hint("a", "sort the library by name", false),
+                hint("r", "sort the library by recently added", false),
+            ],
+        }),
+        "library, S l"
+    );
+
+    // `s` is the selection's.
+    assert_eq!(
+        hints_after(favorites, &[Key::Char('s')]),
+        Some(Hints {
+            prefix: "s".into(),
+            entries: vec![
+                hint("c", "select / unselect the row", false),
+                hint("j", "select rows down", false),
+                hint("k", "select rows up", false),
+                hint("m", "motion mode on / off", false),
+                hint("a", "actions on the selection", true),
+            ],
+        }),
+        "s"
+    );
+}

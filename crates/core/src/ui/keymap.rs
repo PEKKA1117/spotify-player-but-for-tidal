@@ -283,6 +283,22 @@ pub enum UiCommand {
     /// Removes the selected rows from their list, asking first (spec
     /// 0020); ours.
     RemoveSelection,
+    /// Spec 0031: sorts the focused track window by title.
+    SortTrackByTitle,
+    /// By the artists as shown.
+    SortTrackByArtists,
+    /// By the album.
+    SortTrackByAlbum,
+    /// By the duration.
+    SortTrackByDuration,
+    /// By the date added, newest first.
+    SortTrackByAddedDate,
+    /// Reverses the order the window shows.
+    ReverseTrackOrder,
+    /// Sorts the library's three windows by title or name.
+    SortLibraryAlphabetically,
+    /// Returns the library's windows to Tidal's order (recently added).
+    SortLibraryByRecent,
     ChooseSelected,
     AddSelectedItemToQueue,
     /// Removes the row under the cursor from the list it is in (spec
@@ -326,7 +342,7 @@ pub enum UiCommand {
 }
 
 /// Every command, with its default parameters, in the table's order.
-pub const COMMANDS: [UiCommand; 58] = [
+pub const COMMANDS: [UiCommand; 66] = [
     UiCommand::ResumePause,
     UiCommand::NextTrack,
     UiCommand::PreviousTrack,
@@ -355,6 +371,14 @@ pub const COMMANDS: [UiCommand; 58] = [
     UiCommand::SelectMotion,
     UiCommand::SelectionActions,
     UiCommand::RemoveSelection,
+    UiCommand::SortTrackByTitle,
+    UiCommand::SortTrackByArtists,
+    UiCommand::SortTrackByAlbum,
+    UiCommand::SortTrackByDuration,
+    UiCommand::SortTrackByAddedDate,
+    UiCommand::ReverseTrackOrder,
+    UiCommand::SortLibraryAlphabetically,
+    UiCommand::SortLibraryByRecent,
     UiCommand::ChooseSelected,
     UiCommand::AddSelectedItemToQueue,
     UiCommand::RemoveSelectedItem,
@@ -419,6 +443,14 @@ impl UiCommand {
             Self::SelectMotion => "SelectMotion",
             Self::SelectionActions => "SelectionActions",
             Self::RemoveSelection => "RemoveSelection",
+            Self::SortTrackByTitle => "SortTrackByTitle",
+            Self::SortTrackByArtists => "SortTrackByArtists",
+            Self::SortTrackByAlbum => "SortTrackByAlbum",
+            Self::SortTrackByDuration => "SortTrackByDuration",
+            Self::SortTrackByAddedDate => "SortTrackByAddedDate",
+            Self::ReverseTrackOrder => "ReverseTrackOrder",
+            Self::SortLibraryAlphabetically => "SortLibraryAlphabetically",
+            Self::SortLibraryByRecent => "SortLibraryByRecent",
             Self::ChooseSelected => "ChooseSelected",
             Self::AddSelectedItemToQueue => "AddSelectedItemToQueue",
             Self::RemoveSelectedItem => "RemoveSelectedItem",
@@ -470,6 +502,21 @@ impl UiCommand {
     /// before the last key of its sequence (spec 0020 "Counts").
     pub fn is_counted(self) -> bool {
         matches!(self, Self::SelectDown | Self::SelectUp)
+    }
+
+    /// Whether this is one of the eight sorts (spec 0031).
+    pub fn is_sort(self) -> bool {
+        matches!(
+            self,
+            Self::SortTrackByTitle
+                | Self::SortTrackByArtists
+                | Self::SortTrackByAlbum
+                | Self::SortTrackByDuration
+                | Self::SortTrackByAddedDate
+                | Self::ReverseTrackOrder
+                | Self::SortLibraryAlphabetically
+                | Self::SortLibraryByRecent
+        )
     }
 
     /// The command named `name` with `params` (the inline table's, `None`

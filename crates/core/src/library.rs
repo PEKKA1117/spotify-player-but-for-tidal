@@ -84,6 +84,12 @@ pub struct ListPage<T> {
     /// from the page (a playlist's videos). Empty: `offset` + index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub positions: Vec<u32>,
+    /// When each item was added to the list, in UTC seconds (spec 0031):
+    /// to the collection for *Collected Tracks*, to the playlist for a
+    /// playlist's tracks; `None` for an item without a readable date.
+    /// Empty for every other list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<Option<i64>>,
 }
 
 impl<T> ListPage<T> {
