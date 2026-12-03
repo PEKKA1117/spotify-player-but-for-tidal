@@ -4,7 +4,7 @@
 //! one-shot commands in `docs/daemon.md`, and `docs/mpris.md` with its
 //! zh-TW copy. Spec 0013 AC7: the key hints' settings and their section
 //! in `docs/tui.md`, in English and in the zh-TW copies. Spec 0017 AC15:
-//! every theme component in `docs/config.md`.
+//! every theme component in `docs/config.md`. Spec 0031 AC11: sorting.
 
 use std::path::Path;
 
@@ -548,4 +548,76 @@ fn ac10_collected_tracks_documented() {
         claude.contains("0028-collected-tracks.md"),
         "CLAUDE.md: Library entry links spec 0028"
     );
+}
+
+/// 0031 AC11: sorting in `docs/tui.md` ("Sorting a list" and the `S` key
+/// rows) and its zh-TW copy (the anchor), the eight commands in the
+/// command tables of `docs/config.md` and its zh-TW copy and no longer
+/// among the skipped names, bound in `examples/keymap.toml`, and both
+/// READMEs mention sorting.
+#[test]
+fn ac11_sort_documented() {
+    const SORTS: [&str; 8] = [
+        "SortTrackByTitle",
+        "SortTrackByArtists",
+        "SortTrackByAlbum",
+        "SortTrackByDuration",
+        "SortTrackByAddedDate",
+        "ReverseTrackOrder",
+        "SortLibraryAlphabetically",
+        "SortLibraryByRecent",
+    ];
+    let tui = doc("tui.md");
+    assert!(
+        tui.contains("## Sorting a list"),
+        "docs/tui.md: Sorting a list section"
+    );
+    for needed in [
+        "`S t`",
+        "`S l a`",
+        "by title, reversed",
+        "This list has no added dates",
+        "Clear the sort to move tracks",
+    ] {
+        assert!(tui.contains(needed), "docs/tui.md: {needed}");
+    }
+    let zh = doc("zh-TW/tui.md");
+    assert!(
+        zh.contains("<a id=\"sorting-a-list\"></a>"),
+        "docs/zh-TW/tui.md: the sorting-a-list anchor"
+    );
+    for name in ["config.md", "zh-TW/config.md"] {
+        let config = doc(name);
+        for sort in SORTS {
+            assert!(
+                !rows(&config, sort).is_empty(),
+                "docs/{name}: no table row for {sort}"
+            );
+            assert!(
+                !config
+                    .lines()
+                    .any(|line| (line.contains("not supported here")
+                        || line.starts_with("- Commands:"))
+                        && line.contains(&format!("`{sort}`"))),
+                "docs/{name}: {sort} still named as skipped"
+            );
+        }
+    }
+    let keymap = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/keymap.toml"),
+    )
+    .expect("examples/keymap.toml");
+    for sort in SORTS {
+        assert!(
+            keymap.contains(&format!("command = \"{sort}\"")),
+            "examples/keymap.toml: {sort}"
+        );
+    }
+    for readme in ["../README.md", "../README.zh-TW.md"] {
+        let text = doc(readme);
+        assert!(
+            text.contains("#sorting-a-list"),
+            "{readme}: link to sorting"
+        );
+    }
 }
