@@ -770,17 +770,21 @@ impl Window {
     /// The window's title: its name and Tidal's total, for *All tracks*
     /// the role filter and the hidden count (`All tracks (548 · Performer,
     /// Songwriter · 37 hidden)`), and the text filter with its match count
-    /// (`Collected Tracks (548 · /love · 12 matches)`, spec 0012).
+    /// (`Collected Tracks (548 · /love · 12 matches)`, spec 0012), the sort
+    /// after the count (`Collected Tracks (548 · by title)`, spec 0031).
     pub fn title(&self) -> String {
         let name = &self.tab_name();
         let filter = self.filter.title_parts(self.len());
+        let sort = self.sort_label();
         let Some(total) = self.total else {
-            if filter.is_empty() {
+            let parts: Vec<String> = sort.into_iter().chain(filter).collect();
+            if parts.is_empty() {
                 return name.to_owned();
             }
-            return format!("{name} ({})", filter.join(" · "));
+            return format!("{name} ({})", parts.join(" · "));
         };
         let mut parts = vec![group(total)];
+        parts.extend(sort);
         if self.filtered() {
             let checked: Vec<String> = ROLE_CATEGORIES
                 .iter()
