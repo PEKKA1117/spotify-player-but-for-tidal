@@ -185,7 +185,7 @@ Assumptions: none about external systems (no API change: the filter is local, `M
 
 ## Out of scope
 
-- Sorting a window (spotify-player's `Sort*` commands)
+- Sorting a window (spotify-player's `Sort*` commands): [0031](0031-sort.md)
 - Accent-insensitive matching (needs Unicode normalization, a new dependency)
 - Searching Tidal from the filter (the search page does that), word-by-word matching across fields, regular expressions, fuzzy matching
 - Filtering the popups (the actions popup, the playlist picker) and the playback window
