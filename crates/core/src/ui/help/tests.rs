@@ -126,7 +126,7 @@ fn popups() -> Vec<(&'static str, Popup)> {
             "add to playlist",
             Popup::AddToPlaylist {
                 tracks: TrackSource::Tracks(vec![]),
-                playlists: Window::new(WindowKind::Playlists, ListRef::Playlists),
+                playlists: Box::new(Window::new(WindowKind::Playlists, ListRef::Playlists)),
                 cursor: 0,
             },
         ),
@@ -229,6 +229,14 @@ const SELECT: [&str; 5] = [
     "SelectMotion",
     "SelectionActions",
 ];
+const TRACK_SORTS: [&str; 6] = [
+    "SortTrackByTitle",
+    "SortTrackByArtists",
+    "SortTrackByAlbum",
+    "SortTrackByDuration",
+    "SortTrackByAddedDate",
+    "ReverseTrackOrder",
+];
 const PLAYBACK: [&str; 16] = [
     "ResumePause",
     "NextTrack",
@@ -297,6 +305,14 @@ fn page_sections(window: (&'static str, Vec<&'static str>), focus: bool, tabs: b
     let mut lists = [LISTS.to_vec(), SELECT.to_vec()].concat();
     if window.1.contains(&"RemoveSelectedItem") {
         lists.push("RemoveSelection");
+    }
+    // Spec 0031: the track sorts in every list window (dim where they do
+    // nothing), the library sorts in the library's.
+    if window.0 != "Queue" {
+        lists.extend(TRACK_SORTS);
+    }
+    if window.0.starts_with("Library") {
+        lists.extend(["SortLibraryAlphabetically", "SortLibraryByRecent"]);
     }
     vec![
         window,
@@ -1531,6 +1547,13 @@ fn ac13_select_keys_listed() {
             "SelectMotion",
             "SelectionActions",
             "RemoveSelection",
+            // Spec 0031.
+            "SortTrackByTitle",
+            "SortTrackByArtists",
+            "SortTrackByAlbum",
+            "SortTrackByDuration",
+            "SortTrackByAddedDate",
+            "ReverseTrackOrder",
         ]
     );
 

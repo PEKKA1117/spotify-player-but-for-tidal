@@ -698,7 +698,7 @@ fn digit(key: Key) -> Option<usize> {
 
 /// spotify-player commands without a counterpart here: skipped with a
 /// notice (spec 0008 decision 3).
-pub const UNSUPPORTED_COMMANDS: [&str; 20] = [
+pub const UNSUPPORTED_COMMANDS: [&str; 12] = [
     "PlayRandom",
     "RefreshPlayback",
     "RestartIntegratedClient",
@@ -711,14 +711,6 @@ pub const UNSUPPORTED_COMMANDS: [&str; 20] = [
     "CurrentlyPlayingContextPage",
     "TopTrackPage",
     "RecentlyPlayedTrackPage",
-    "SortTrackByTitle",
-    "SortTrackByArtists",
-    "SortTrackByAlbum",
-    "SortTrackByDuration",
-    "SortTrackByAddedDate",
-    "ReverseTrackOrder",
-    "SortLibraryAlphabetically",
-    "SortLibraryByRecent",
 ];
 
 /// spotify-player actions without a counterpart here: skipped with a
@@ -1075,6 +1067,8 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
     let g = |c: char| KeySequence(vec![Char('g'), Char(c)]);
     let d = |c: char| KeySequence(vec![Char('d'), Char(c)]);
     let s = |c: char| KeySequence(vec![Char('s'), Char(c)]);
+    let sort =
+        |keys: &str| KeySequence(std::iter::once('S').chain(keys.chars()).map(Char).collect());
     let table: Vec<(Vec<KeySequence>, UiCommand)> = vec![
         (vec![one(Char(' '))], C::ResumePause),
         (vec![one(Char('n'))], C::NextTrack),
@@ -1125,6 +1119,15 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
         ),
         (vec![d('d')], C::RemoveSelectedItem),
         (vec![d('s')], C::RemoveSelection),
+        // Spec 0031: the sorts after `S` (spotify-player's second keys).
+        (vec![sort("t")], C::SortTrackByTitle),
+        (vec![sort("a")], C::SortTrackByArtists),
+        (vec![sort("A")], C::SortTrackByAlbum),
+        (vec![sort("d")], C::SortTrackByDuration),
+        (vec![sort("D")], C::SortTrackByAddedDate),
+        (vec![sort("r")], C::ReverseTrackOrder),
+        (vec![sort("la")], C::SortLibraryAlphabetically),
+        (vec![sort("lr")], C::SortLibraryByRecent),
         (vec![g('a'), one(Ctrl(' '))], C::ShowActionsOnSelectedItem),
         (vec![one(Char('a'))], C::ShowActionsOnCurrentTrack),
         (vec![one(Key::Tab)], C::FocusNextWindow),

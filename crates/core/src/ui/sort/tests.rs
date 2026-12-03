@@ -420,7 +420,8 @@ fn ac1_order() {
     let credit_rows = Rows::Credits(credits(five()));
     let added = dates();
     // (name, rows, key, reversed, order)
-    let rows: Vec<(&str, &Rows, Option<SortKey>, bool, Vec<usize>)> = vec![
+    type Case<'a> = (&'a str, &'a Rows, Option<SortKey>, bool, Vec<usize>);
+    let rows: Vec<Case> = vec![
         ("Tidal's order", &tracks, None, false, TIDAL.to_vec()),
         (
             "Tidal's order reversed",

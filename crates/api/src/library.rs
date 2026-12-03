@@ -596,7 +596,10 @@ impl LibraryClient {
                 "collected tracks",
             )
             .await?;
-        Ok(page.map(|e| Some(Track::from(e.item)), offset))
+        let added = dates(page.items.iter().map(|e| e.created.as_deref()));
+        let mut page = page.map(|e| Some(Track::from(e.item)), offset);
+        page.added = added;
+        Ok(page)
     }
 
     async fn playlists(&self, offset: u32, limit: u32) -> Result<ListPage<PlaylistSummary>> {
@@ -694,6 +697,7 @@ impl LibraryClient {
         let mut malformed = false;
         let mut next = offset;
         let mut positions = Vec::with_capacity(listed);
+        let mut added = Vec::with_capacity(listed);
         let mut page = page.map(
             |e| {
                 let position = next;
@@ -701,9 +705,11 @@ impl LibraryClient {
                 if e.kind != "track" {
                     return None;
                 }
+                let date = e.item.get("dateAdded").and_then(|d| d.as_str()).map(utc);
                 match serde_json::from_value::<TrackDto>(e.item) {
                     Ok(dto) => {
                         positions.push(position);
+                        added.push(date.flatten());
                         Some(Track::from(dto))
                     }
                     Err(_) => {
@@ -719,6 +725,9 @@ impl LibraryClient {
         }
         if page.items.len() < listed {
             page.positions = positions;
+        }
+        if added.iter().any(Option::is_some) {
+            page.added = added;
         }
         Ok(page)
     }
@@ -1375,6 +1384,74 @@ fn whole<T>(items: Vec<T>) -> ListPage<T> {
     }
 }
 
+/// The added dates of a page's items (spec 0031): none at all when no
+/// item has one.
+fn dates<'a>(created: impl Iterator<Item = Option<&'a str>>) -> Vec<Option<i64>> {
+    let dates: Vec<Option<i64>> = created.map(|c| c.and_then(utc)).collect();
+    if dates.iter().any(Option::is_some) {
+        dates
+    } else {
+        Vec::new()
+    }
+}
+
+/// Tidal's timestamp (`2026-09-02T07:58:18.723+0000`; a `Z` or a `+02:00`
+/// offset too) in UTC seconds; `None` when it does not read as one.
+fn utc(text: &str) -> Option<i64> {
+    let number = |s: &str| -> Option<i64> {
+        (!s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+    };
+    let (date, rest) = text.split_once('T')?;
+    let mut parts = date.splitn(3, '-');
+    let (year, month, day) = (
+        number(parts.next()?)?,
+        number(parts.next()?)?,
+        number(parts.next()?)?,
+    );
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // The time, up to the offset.
+    let at = rest.find(['Z', '+', '-']).unwrap_or(rest.len());
+    let (time, zone) = rest.split_at(at);
+    let time = time.split('.').next()?;
+    let mut parts = time.splitn(3, ':');
+    let (hour, minute, second) = (
+        number(parts.next()?)?,
+        number(parts.next()?)?,
+        number(parts.next()?)?,
+    );
+    if hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let offset = match zone {
+        "Z" => 0,
+        _ => {
+            let sign = match zone.chars().next()? {
+                '+' => 1,
+                '-' => -1,
+                _ => return None,
+            };
+            let digits: String = zone[1..].chars().filter(|c| *c != ':').collect();
+            if digits.len() != 4 {
+                return None;
+            }
+            sign * (number(&digits[..2])? * 3600 + number(&digits[2..])? * 60)
+        }
+    };
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
+}
+
 fn clamp_total(total: u64) -> u32 {
     u32::try_from(total).unwrap_or(u32::MAX)
 }
@@ -1459,6 +1536,9 @@ struct SearchDto {
 /// `{created, item}`.
 #[derive(Deserialize)]
 struct Entry<T> {
+    /// When the item was added to the collection (spec 0031).
+    #[serde(default)]
+    created: Option<String>,
     item: T,
 }
 

@@ -349,7 +349,7 @@ fn ac1_key_syntax() {
 // --- AC2 ---------------------------------------------------------------------
 
 /// The table of spec 0008 "Commands and their default keys", in order.
-const DEFAULTS: [(&[&str], &str); 57] = [
+const DEFAULTS: [(&[&str], &str); 65] = [
     (&["space"], "ResumePause"),
     (&["n"], "NextTrack"),
     (&["p"], "PreviousTrack"),
@@ -384,6 +384,15 @@ const DEFAULTS: [(&[&str], &str); 57] = [
     (&["d d"], "RemoveSelectedItem"),
     // Spec 0020: `d s` removes the selection.
     (&["d s"], "RemoveSelection"),
+    // Spec 0031: the sorts after `S`.
+    (&["S t"], "SortTrackByTitle"),
+    (&["S a"], "SortTrackByArtists"),
+    (&["S A"], "SortTrackByAlbum"),
+    (&["S d"], "SortTrackByDuration"),
+    (&["S D"], "SortTrackByAddedDate"),
+    (&["S r"], "ReverseTrackOrder"),
+    (&["S l a"], "SortLibraryAlphabetically"),
+    (&["S l r"], "SortLibraryByRecent"),
     (&["g a", "C-space"], "ShowActionsOnSelectedItem"),
     (&["a"], "ShowActionsOnCurrentTrack"),
     (&["tab"], "FocusNextWindow"),
@@ -885,6 +894,20 @@ fn acting(command: UiCommand) -> State {
         C::SelectionActions | C::RemoveSelection => {
             let mut state = queue();
             press(&mut state, &typed("sc"));
+            state
+        }
+        // Spec 0031: the track sorts on a playlist's tracks; the library
+        // sorts on the library, sorted by name for `S l r`.
+        C::SortTrackByTitle
+        | C::SortTrackByArtists
+        | C::SortTrackByAlbum
+        | C::SortTrackByDuration
+        | C::SortTrackByAddedDate
+        | C::ReverseTrackOrder => playlist_page(true),
+        C::SortLibraryAlphabetically => library(0, 0),
+        C::SortLibraryByRecent => {
+            let mut state = library(0, 0);
+            press(&mut state, &typed("Sla"));
             state
         }
         C::NextTab | C::PreviousTab | C::RoleFilter => {
@@ -2212,10 +2235,6 @@ fn ac8_sort_bindings() {
             "{keys}"
         );
     }
-    assert_eq!(
-        built.notice().as_deref(),
-        Some("keymap.toml: \"s a\" replaces the default \"s a\" (SelectionActions)")
-    );
 
     // `ReverseOrder` (spotify-player's README) is no name.
     assert_eq!(
@@ -2223,5 +2242,11 @@ fn ac8_sort_bindings() {
             .err()
             .map(|e| e.to_string()),
         Some("keymaps[0]: unknown command \"ReverseOrder\"".to_owned())
+    );
+
+    // The file's `s a` drops the default `s a` with 0019's notice.
+    assert_eq!(
+        built.notice().as_deref(),
+        Some("keymap.toml: \"s a\" replaces the default \"s a\" (SelectionActions)")
     );
 }

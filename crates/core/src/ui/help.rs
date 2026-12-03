@@ -37,7 +37,7 @@ use super::keymap::{ActionKind, Binding, COMMANDS, KeySequence, Target, UiComman
 use super::page::{Load, Page, WindowKind};
 use super::popup::Popup;
 use super::search::SearchFocus;
-use super::{Connection, Effect, Key, PageKind, State, browse, filter, select};
+use super::{Connection, Effect, Key, PageKind, State, browse, filter, select, sort};
 
 /// The help popup's state: the filter and the highlighted row. What it
 /// lists is computed from the rest of the [`State`] ([`help`],
@@ -424,10 +424,16 @@ fn in_window(state: &State, at: Where, command: UiCommand) -> bool {
 }
 
 /// The selection keys of `Lists` (spec 0020): in every list window and
-/// the queue; `RemoveSelection` where `RemoveSelectedItem` acts.
+/// the queue; `RemoveSelection` where `RemoveSelectedItem` acts. The track
+/// sorts in every list window (dim where they do nothing), the library
+/// sorts in the library's windows (spec 0031).
 fn in_lists(state: &State, at: Where, command: UiCommand) -> bool {
     use UiCommand as C;
     match command {
+        C::SortLibraryAlphabetically | C::SortLibraryByRecent => {
+            matches!(at, Where::Window(_)) && state.page().kind == PageKind::Library
+        }
+        _ if command.is_sort() => matches!(at, Where::Window(_)),
         C::SelectCurrent | C::SelectDown | C::SelectUp | C::SelectMotion | C::SelectionActions => {
             matches!(at, Where::Queue | Where::Window(_))
         }
@@ -758,14 +764,14 @@ fn text(at: Where, command: UiCommand) -> String {
         C::SelectMotion => owned("motion mode on / off"),
         C::SelectionActions => owned("actions on the selection"),
         C::RemoveSelection => owned("remove the selection"),
-        C::SortTrackByTitle
-        | C::SortTrackByArtists
-        | C::SortTrackByAlbum
-        | C::SortTrackByDuration
-        | C::SortTrackByAddedDate
-        | C::ReverseTrackOrder
-        | C::SortLibraryAlphabetically
-        | C::SortLibraryByRecent => String::new(),
+        C::SortTrackByTitle => owned("sort by title"),
+        C::SortTrackByArtists => owned("sort by artists"),
+        C::SortTrackByAlbum => owned("sort by album"),
+        C::SortTrackByDuration => owned("sort by duration"),
+        C::SortTrackByAddedDate => owned("sort by date added"),
+        C::ReverseTrackOrder => owned("reverse the order"),
+        C::SortLibraryAlphabetically => owned("sort the library by name"),
+        C::SortLibraryByRecent => owned("sort the library by recently added"),
         C::ShowActionsOnCurrentTrack => owned("actions on the playing track"),
         C::FocusNextWindow => owned("next pane"),
         C::FocusPreviousWindow => owned("previous pane"),
@@ -846,6 +852,17 @@ fn dim(state: &State, at: Where, command: UiCommand) -> bool {
         C::SelectDown | C::SelectUp | C::SelectMotion => no_selection(state, at),
         C::SelectionActions => !select::selection_actions_apply(state),
         C::RemoveSelection => offline || select::focused_marks(state).is_none_or(|m| m.count == 0),
+        // Spec 0031: the library sorts act on a loaded library page; the
+        // track sorts on a loaded track window, `S D` where it has dates.
+        C::SortLibraryAlphabetically | C::SortLibraryByRecent => state.page().load != Load::Idle,
+        _ if command.is_sort() => {
+            let Where::Window(kind) = at else {
+                return true;
+            };
+            state.page().load != Load::Idle
+                || !sort::track_window(kind)
+                || (command == C::SortTrackByAddedDate && !sort::has_dates(kind))
+        }
         // Nothing to follow again when the view follows (spec 0021).
         C::ClosePopup if at == Where::Lyrics => !state
             .page()

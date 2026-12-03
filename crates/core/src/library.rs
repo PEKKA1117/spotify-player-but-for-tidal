@@ -385,6 +385,10 @@ pub enum LibraryRequest {
 /// The player's answer to a [`LibraryRequest`], sent as
 /// [`crate::protocol::ServerMessage::LibraryReply`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one answer per request, moved once into the page; boxing `Page` would only add an allocation"
+)]
 pub enum LibraryResponse {
     Page(PageData),
     Items(ListItems),

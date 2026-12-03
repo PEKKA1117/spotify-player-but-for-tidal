@@ -436,7 +436,15 @@ async fn ac4_lists() {
                 &tracks_body(362, &[1001, 1002], "item"),
                 ordered("1000", "100"),
             )],
-            want: track_page(&[1001, 1002], 100, 362),
+            // Spec 0031: each entry's `created`, in UTC seconds.
+            want: ListItems::Tracks(ListPage {
+                items: vec![named(1001), named(1002)],
+                offset: 100,
+                total: 362,
+                hidden: 0,
+                positions: Vec::new(),
+                added: vec![Some(1_772_445_600); 2],
+            }),
         },
         Row {
             name: "playlists: 100 asked, 50 sent; own from the entry type",
@@ -2212,7 +2220,8 @@ async fn ac2_added_dates() {
             .to_string()
     };
     // (name, list, path, body, the dates the page carries)
-    let rows: Vec<(&str, ListRef, String, String, Vec<Option<i64>>)> = vec![
+    type Row = (&'static str, ListRef, String, String, Vec<Option<i64>>);
+    let rows: Vec<Row> = vec![
         (
             "collected tracks: created",
             ListRef::FavoriteTracks,

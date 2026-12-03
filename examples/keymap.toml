@@ -194,6 +194,46 @@ key_sequence = "d d"
 command = "RemoveSelection"
 key_sequence = "d s"
 
+# SortTrackByTitle: sort by title (track lists)
+[[keymaps]]
+command = "SortTrackByTitle"
+key_sequence = "S t"
+
+# SortTrackByArtists: sort by artists (track lists)
+[[keymaps]]
+command = "SortTrackByArtists"
+key_sequence = "S a"
+
+# SortTrackByAlbum: sort by album (track lists)
+[[keymaps]]
+command = "SortTrackByAlbum"
+key_sequence = "S A"
+
+# SortTrackByDuration: sort by duration (track lists)
+[[keymaps]]
+command = "SortTrackByDuration"
+key_sequence = "S d"
+
+# SortTrackByAddedDate: sort by date added (Collected Tracks, playlists)
+[[keymaps]]
+command = "SortTrackByAddedDate"
+key_sequence = "S D"
+
+# ReverseTrackOrder: reverse the order (track lists)
+[[keymaps]]
+command = "ReverseTrackOrder"
+key_sequence = "S r"
+
+# SortLibraryAlphabetically: sort the library by name (library)
+[[keymaps]]
+command = "SortLibraryAlphabetically"
+key_sequence = "S l a"
+
+# SortLibraryByRecent: sort the library by recently added (library)
+[[keymaps]]
+command = "SortLibraryByRecent"
+key_sequence = "S l r"
+
 # ShowActionsOnSelectedItem: actions on the selected row (lists)
 [[keymaps]]
 command = "ShowActionsOnSelectedItem"
