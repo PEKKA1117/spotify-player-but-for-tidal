@@ -261,6 +261,7 @@ fn ac2_framing() {
                 total: 362,
                 hidden: 0,
                 positions: Vec::new(),
+                added: Vec::new(),
             }))),
         },
         ServerMessage::LibraryReply {
@@ -282,6 +283,7 @@ fn ac2_framing() {
                     total: 0,
                     hidden: 0,
                     positions: Vec::new(),
+                    added: Vec::new(),
                 },
             })),
         },

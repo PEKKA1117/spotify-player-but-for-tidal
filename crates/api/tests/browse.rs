@@ -726,6 +726,7 @@ async fn ac6_feed() {
             total: 2,
             hidden: 0,
             positions: Vec::new(),
+            added: Vec::new(),
         })
     );
 

@@ -346,6 +346,14 @@ target = "PlayingTrack"       # or "SelectedItem" (the default)
 | `SelectUp`* | `s k` | 清單、佇列 | select rows up from the cursor（從游標往上選取）；`s <N> k` 選取 `N` 列 |
 | `SelectMotion`* | `s m` | 清單、佇列 | motion mode on / off（動作模式開啟／關閉：選取錨點與游標之間的列） |
 | `SelectionActions`* | `s a` | 清單、佇列 | actions on the selected rows（對選取的列執行動作） |
+| `SortTrackByTitle`* | `S t` | 曲目清單 | sort by title（依曲名排序） |
+| `SortTrackByArtists`* | `S a` | 曲目清單 | sort by artists（依藝人排序） |
+| `SortTrackByAlbum`* | `S A` | 曲目清單 | sort by album（依專輯排序） |
+| `SortTrackByDuration`* | `S d` | 曲目清單 | sort by duration（依長度排序） |
+| `SortTrackByAddedDate`* | `S D` | Collected Tracks、播放清單的曲目 | sort by date added（依加入日期排序） |
+| `ReverseTrackOrder`* | `S r` | 曲目清單 | reverse the order（反轉順序） |
+| `SortLibraryAlphabetically`* | `S l a` | 音樂庫 | sort the library by name（依名稱排序音樂庫） |
+| `SortLibraryByRecent`* | `S l r` | 音樂庫 | sort the library by recently added（依最近加入排序音樂庫） |
 | `ChooseSelected` | `enter` | 清單、彈出視窗 | play the track with its list / open / run（播放曲目並連同其清單／開啟／執行） |
 | `AddSelectedItemToQueue` | `Z`、`C-z` | 清單 | add to the end of the queue（加到佇列末端） |
 | `RemoveSelectedItem`* | `d d` | 佇列、你的播放清單的曲目、Collected Tracks、音樂庫的清單 | remove from the list（從清單移除；先詢問 `y/n`；[移除什麼](tui.md#confirming-removals)） |
@@ -406,12 +414,14 @@ target = "PlayingTrack"       # or "SelectedItem" (the default)
 <a id="spotify-player-names-not-supported-here"></a>
 ### 此處不支援的 spotify-player 名稱
 
-這些名稱會被略過而不視為錯誤，因此 spotify-player 的 `keymap.toml` 可以原封不動複製過來。TUI 的訊息列會在啟動時說明一次略過了哪些：`keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, SortTrackByTitle`。
+這些名稱會被略過而不視為錯誤，因此 spotify-player 的 `keymap.toml` 可以原封不動複製過來。TUI 的訊息列會在啟動時說明一次略過了哪些：`keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, RecentlyPlayedTrackPage`。
 
-- 命令：`PlayRandom`、`RefreshPlayback`、`RestartIntegratedClient`、`ShowActionsOnCurrentContext`、`JumpToHighlightTrackInContext`、`JumpToCurrentTrackInContext`、`BrowseUserPlaylists`、`BrowseUserFollowedArtists`、`BrowseUserSavedAlbums`、`CurrentlyPlayingContextPage`、`TopTrackPage`、`RecentlyPlayedTrackPage`、`SortTrackByTitle`、`SortTrackByArtists`、`SortTrackByAlbum`、`SortTrackByDuration`、`SortTrackByAddedDate`、`ReverseTrackOrder`、`SortLibraryAlphabetically`、`SortLibraryByRecent`
+- 命令：`PlayRandom`、`RefreshPlayback`、`RestartIntegratedClient`、`ShowActionsOnCurrentContext`、`JumpToHighlightTrackInContext`、`JumpToCurrentTrackInContext`、`BrowseUserPlaylists`、`BrowseUserFollowedArtists`、`BrowseUserSavedAlbums`、`CurrentlyPlayingContextPage`、`TopTrackPage`、`RecentlyPlayedTrackPage`
 - 動作：`GoToShow`、`AddToLibrary`、`DeleteFromLibrary`、`ShowActionsOnAlbum`、`ShowActionsOnArtist`、`ShowActionsOnShow`、`ToggleLiked`、`Follow`、`Unfollow`
 
 拼錯的名稱（`NxtTrack`）仍然是錯誤。
+
+八個排序命令（`SortTrackByTitle`、`SortTrackByArtists`、`SortTrackByAlbum`、`SortTrackByDuration`、`SortTrackByAddedDate`、`ReverseTrackOrder`、`SortLibraryAlphabetically`、`SortLibraryByRecent`）都支援，按鍵在 `S` 之下（[排序清單](tui.md#sorting-a-list)）。spotify-player 的 `keymap.toml` 把它們綁在 `s` 之下；那樣一樣能載入，其中的 `s a`（`SortTrackByArtists`）會取代預設的 `s a`（`SelectionActions`），不會顯示通知，和綁定任何預設本身的按鍵一樣。
 
 <a id="errors"></a>
 ## 錯誤

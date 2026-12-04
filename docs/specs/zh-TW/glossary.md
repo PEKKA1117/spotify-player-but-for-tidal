@@ -122,6 +122,11 @@
 | top hit | 最佳結果（視窗標題 `Top hit` 不譯） |
 | unit (systemd) | 單元 |
 | worktree / branch / commit | worktree／分支／commit |
+| sort / sorted / sort key | 排序／已排序／排序鍵 |
+| ascending / reversed (sort) | 升冪／反轉 |
+| stable sort | 穩定排序 |
+| added date (of a track) | 加入日期 |
+| collation | 排序規則 |
 
 ## 臺式用法（不要用左欄）
 

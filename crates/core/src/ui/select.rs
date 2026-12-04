@@ -159,17 +159,27 @@ fn selectable(window: &Window, index: usize) -> bool {
 }
 
 /// The motion range of `window`: the rows shown between the anchor and
-/// the cursor's row, both included (with a filter, the visible ones).
+/// the cursor's row, both included (with a filter, the visible ones), in
+/// the order shown (sorted, spec 0031).
 fn window_range(window: &Window) -> Vec<usize> {
     let (Some(anchor), Some(cursor)) = (window.selection.anchor(), window.index(window.cursor))
     else {
+        return Vec::new();
+    };
+    let ranks = window.ranks();
+    let (Some(&anchor), Some(&cursor)) = (ranks.get(anchor), ranks.get(cursor)) else {
         return Vec::new();
     };
     let (low, high) = (anchor.min(cursor), anchor.max(cursor));
     window
         .visible()
         .into_iter()
-        .filter(|i| (low..=high).contains(i) && selectable(window, *i))
+        .filter(|i| {
+            ranks
+                .get(*i)
+                .is_some_and(|rank| (low..=high).contains(rank))
+                && selectable(window, *i)
+        })
         .collect()
 }
 
@@ -595,8 +605,8 @@ impl<'a> Picked<'a> {
     }
 }
 
-/// The selected rows at `origin`, in the list's order (hidden ones
-/// included), with the page and window they are in.
+/// The selected rows at `origin`, in the order shown (hidden ones
+/// included; sorted, spec 0031), with the page and window they are in.
 fn picked(state: &State, origin: Origin) -> (Vec<Picked<'_>>, Option<(&Page, &Window)>) {
     match origin {
         Origin::Queue => {
@@ -616,11 +626,14 @@ fn picked(state: &State, origin: Origin) -> (Vec<Picked<'_>>, Option<(&Page, &Wi
             let Some(window) = page.windows.get(window) else {
                 return (Vec::new(), None);
             };
-            let rows = window
-                .selection
-                .rows()
-                .iter()
-                .filter_map(|&i| Some(Picked::Row(i, window.rows.get(i)?)))
+            let mut selected: Vec<usize> = window.selection.rows().iter().copied().collect();
+            if window.sorted() {
+                let ranks = window.ranks();
+                selected.sort_by_key(|&i| ranks.get(i).copied().unwrap_or(usize::MAX));
+            }
+            let rows = selected
+                .into_iter()
+                .filter_map(|i| Some(Picked::Row(i, window.rows.get(i)?)))
                 .collect();
             (rows, Some((page, window)))
         }

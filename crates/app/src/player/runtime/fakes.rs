@@ -342,7 +342,11 @@ impl Jobs for FakeJobs {
                     .block_on(library.request(request, page_size, settings.hidden_words)),
                 None => Err("library not available".to_owned()),
             };
-            let _ = results.send(RuntimeInput::LibraryDone { client, id, result });
+            let _ = results.send(RuntimeInput::LibraryDone {
+                client,
+                id,
+                result: Box::new(result),
+            });
         });
     }
 

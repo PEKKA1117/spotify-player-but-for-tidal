@@ -333,6 +333,14 @@ Some keys are **fixed**, not in the keymap: text inputs (the `o`/`O` prompt, the
 | `SelectUp`* | `s k` | lists, the queue | select rows up from the cursor; `s <N> k` selects `N` |
 | `SelectMotion`* | `s m` | lists, the queue | motion mode on / off: select the rows between the anchor and the cursor |
 | `SelectionActions`* | `s a` | lists, the queue | actions on the selected rows |
+| `SortTrackByTitle`* | `S t` | track lists | sort by title |
+| `SortTrackByArtists`* | `S a` | track lists | sort by artists |
+| `SortTrackByAlbum`* | `S A` | track lists | sort by album |
+| `SortTrackByDuration`* | `S d` | track lists | sort by duration |
+| `SortTrackByAddedDate`* | `S D` | Collected Tracks, a playlist's tracks | sort by date added |
+| `ReverseTrackOrder`* | `S r` | track lists | reverse the order |
+| `SortLibraryAlphabetically`* | `S l a` | the library | sort the library by name |
+| `SortLibraryByRecent`* | `S l r` | the library | sort the library by recently added |
 | `ChooseSelected` | `enter` | lists, popups | play the track with its list / open / run |
 | `AddSelectedItemToQueue` | `Z`, `C-z` | lists | add to the end of the queue |
 | `RemoveSelectedItem`* | `d d` | the queue, your playlists' tracks, Collected Tracks, the library's lists | remove from the list (asks `y/n` first; [what it removes](tui.md#confirming-removals)) |
@@ -391,12 +399,14 @@ The three removals ask `y/n` the way the actions popup does, a bound key being n
 
 ### spotify-player names not supported here
 
-These are skipped, not errors, so a spotify-player `keymap.toml` can be copied as is. The TUI's message row says once at start which ones it skipped: `keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, SortTrackByTitle`.
+These are skipped, not errors, so a spotify-player `keymap.toml` can be copied as is. The TUI's message row says once at start which ones it skipped: `keymap.toml: 3 spotify-player commands not supported here: PlayRandom, TopTrackPage, RecentlyPlayedTrackPage`.
 
-- Commands: `PlayRandom`, `RefreshPlayback`, `RestartIntegratedClient`, `ShowActionsOnCurrentContext`, `JumpToHighlightTrackInContext`, `JumpToCurrentTrackInContext`, `BrowseUserPlaylists`, `BrowseUserFollowedArtists`, `BrowseUserSavedAlbums`, `CurrentlyPlayingContextPage`, `TopTrackPage`, `RecentlyPlayedTrackPage`, `SortTrackByTitle`, `SortTrackByArtists`, `SortTrackByAlbum`, `SortTrackByDuration`, `SortTrackByAddedDate`, `ReverseTrackOrder`, `SortLibraryAlphabetically`, `SortLibraryByRecent`
+- Commands: `PlayRandom`, `RefreshPlayback`, `RestartIntegratedClient`, `ShowActionsOnCurrentContext`, `JumpToHighlightTrackInContext`, `JumpToCurrentTrackInContext`, `BrowseUserPlaylists`, `BrowseUserFollowedArtists`, `BrowseUserSavedAlbums`, `CurrentlyPlayingContextPage`, `TopTrackPage`, `RecentlyPlayedTrackPage`
 - Actions: `GoToShow`, `AddToLibrary`, `DeleteFromLibrary`, `ShowActionsOnAlbum`, `ShowActionsOnArtist`, `ShowActionsOnShow`, `ToggleLiked`, `Follow`, `Unfollow`
 
 A misspelt name (`NxtTrack`) is still an error.
+
+The eight sort commands (`SortTrackByTitle`, `SortTrackByArtists`, `SortTrackByAlbum`, `SortTrackByDuration`, `SortTrackByAddedDate`, `ReverseTrackOrder`, `SortLibraryAlphabetically`, `SortLibraryByRecent`) are supported, under `S` ([Sorting a list](tui.md#sorting-a-list)). A spotify-player `keymap.toml` binds them under `s`; that loads too, and its `s a` (`SortTrackByArtists`) replaces the default `s a` (`SelectionActions`), with no notice, as any binding of a default's own keys does.
 
 ## Errors
 

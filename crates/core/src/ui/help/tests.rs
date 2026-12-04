@@ -126,7 +126,7 @@ fn popups() -> Vec<(&'static str, Popup)> {
             "add to playlist",
             Popup::AddToPlaylist {
                 tracks: TrackSource::Tracks(vec![]),
-                playlists: Window::new(WindowKind::Playlists, ListRef::Playlists),
+                playlists: Box::new(Window::new(WindowKind::Playlists, ListRef::Playlists)),
                 cursor: 0,
             },
         ),
@@ -229,6 +229,14 @@ const SELECT: [&str; 5] = [
     "SelectMotion",
     "SelectionActions",
 ];
+const TRACK_SORTS: [&str; 6] = [
+    "SortTrackByTitle",
+    "SortTrackByArtists",
+    "SortTrackByAlbum",
+    "SortTrackByDuration",
+    "SortTrackByAddedDate",
+    "ReverseTrackOrder",
+];
 const PLAYBACK: [&str; 16] = [
     "ResumePause",
     "NextTrack",
@@ -297,6 +305,14 @@ fn page_sections(window: (&'static str, Vec<&'static str>), focus: bool, tabs: b
     let mut lists = [LISTS.to_vec(), SELECT.to_vec()].concat();
     if window.1.contains(&"RemoveSelectedItem") {
         lists.push("RemoveSelection");
+    }
+    // Spec 0031: the track sorts in every list window (dim where they do
+    // nothing), the library sorts in the library's.
+    if window.0 != "Queue" {
+        lists.extend(TRACK_SORTS);
+    }
+    if window.0.starts_with("Library") {
+        lists.extend(["SortLibraryAlphabetically", "SortLibraryByRecent"]);
     }
     vec![
         window,
@@ -1531,6 +1547,13 @@ fn ac13_select_keys_listed() {
             "SelectMotion",
             "SelectionActions",
             "RemoveSelection",
+            // Spec 0031.
+            "SortTrackByTitle",
+            "SortTrackByArtists",
+            "SortTrackByAlbum",
+            "SortTrackByDuration",
+            "SortTrackByAddedDate",
+            "ReverseTrackOrder",
         ]
     );
 
@@ -1680,5 +1703,162 @@ fn ac8_collection_help_texts() {
                 );
             }
         }
+    }
+}
+
+/// `kind`'s window `focus` holding track 1 (as credits in *All tracks*).
+fn tracks_on(kind: PageKind, focus: usize) -> State {
+    on_page(kind, |p| {
+        p.focus = focus;
+        let window = &mut p.windows[focus];
+        window.rows = if window.kind == WindowKind::AllTracks {
+            Rows::Credits(vec![crate::library::CreditedTrack {
+                track: track(1),
+                roles: Vec::new(),
+            }])
+        } else {
+            Rows::Tracks(vec![track(1)])
+        };
+        window.total = Some(1);
+    })
+}
+
+/// Spec 0031 AC9: the six track sorts under `Lists` of every list window
+/// with their texts, dim where they do nothing (no track window, a page
+/// not loaded; `S D` without added dates); the two library sorts in the
+/// library's windows only; none on the queue.
+#[test]
+fn ac9_sort_in_help() {
+    let track_sorts = [
+        ("SortTrackByTitle", "S t", "sort by title"),
+        ("SortTrackByArtists", "S a", "sort by artists"),
+        ("SortTrackByAlbum", "S A", "sort by album"),
+        ("SortTrackByDuration", "S d", "sort by duration"),
+        ("SortTrackByAddedDate", "S D", "sort by date added"),
+        ("ReverseTrackOrder", "S r", "reverse the order"),
+    ];
+    let library_sorts = [
+        (
+            "SortLibraryAlphabetically",
+            "S l a",
+            "sort the library by name",
+        ),
+        (
+            "SortLibraryByRecent",
+            "S l r",
+            "sort the library by recently added",
+        ),
+    ];
+    // The sort rows of `Lists`: (command, keys, text, dim).
+    type Rows4 = Vec<(&'static str, &'static str, &'static str, bool)>;
+    let tracks = |dim: bool, dated: bool| -> Rows4 {
+        track_sorts
+            .iter()
+            .map(|(command, keys, text)| {
+                let no_date = *command == "SortTrackByAddedDate" && !dated;
+                (*command, *keys, *text, dim || no_date)
+            })
+            .collect()
+    };
+    let in_library: Rows4 = [
+        tracks(true, true),
+        library_sorts
+            .iter()
+            .map(|(command, keys, text)| (*command, *keys, *text, false))
+            .collect(),
+    ]
+    .concat();
+    let loading = {
+        let mut state = tracks_on(PageKind::FavoriteTracks, 0);
+        state.history.last_mut().unwrap().load = Load::Loading { id: 9 };
+        state
+    };
+    let rows: Vec<(&str, State, Rows4)> = vec![
+        (
+            "collected tracks",
+            tracks_on(PageKind::FavoriteTracks, 0),
+            tracks(false, true),
+        ),
+        (
+            "playlist",
+            tracks_on(PageKind::Playlist("p1".into()), 0),
+            tracks(false, true),
+        ),
+        (
+            "album: no added dates",
+            tracks_on(PageKind::Album(1), 0),
+            tracks(false, false),
+        ),
+        (
+            "top tracks",
+            tracks_on(PageKind::Artist(1), 0),
+            tracks(false, false),
+        ),
+        (
+            "all tracks",
+            tracks_on(PageKind::Artist(1), 3),
+            tracks(false, false),
+        ),
+        (
+            "search tracks",
+            {
+                let mut state = tracks_on(PageKind::Search("q".into()), 0);
+                state
+                    .history
+                    .last_mut()
+                    .unwrap()
+                    .search
+                    .as_mut()
+                    .unwrap()
+                    .focus = SearchFocus::Windows;
+                state
+            },
+            tracks(false, false),
+        ),
+        (
+            "mix",
+            tracks_on(PageKind::Mix("m".into()), 0),
+            tracks(false, false),
+        ),
+        ("a page loading", loading, tracks(true, true)),
+        (
+            "artist albums",
+            focused(PageKind::Artist(1), 1),
+            tracks(true, false),
+        ),
+        ("mixes", focused(PageKind::Mixes, 0), tracks(true, false)),
+        (
+            "library playlists",
+            focused(PageKind::Library, 0),
+            in_library.clone(),
+        ),
+        (
+            "library albums",
+            focused(PageKind::Library, 1),
+            in_library.clone(),
+        ),
+        ("library artists", focused(PageKind::Library, 2), in_library),
+        ("queue", with_queue(), vec![]),
+    ];
+    for (name, state, want) in rows {
+        let sections = help(&state);
+        let lists: Vec<&HelpRow> = sections
+            .iter()
+            .filter(|s| s.title == "Lists")
+            .flat_map(|s| &s.rows)
+            .filter(|r| r.command.starts_with("Sort") || r.command == "ReverseTrackOrder")
+            .collect();
+        let got: Vec<(&str, &str, &str, bool)> = lists
+            .iter()
+            .map(|r| (r.command.as_str(), r.keys.as_str(), r.text.as_str(), r.dim))
+            .collect();
+        assert_eq!(got, want, "{name}");
+        // Nowhere but `Lists`.
+        let elsewhere = sections
+            .iter()
+            .filter(|s| s.title != "Lists")
+            .flat_map(|s| &s.rows)
+            .any(|r| r.command.starts_with("Sort") || r.command == "ReverseTrackOrder");
+        assert!(!elsewhere, "{name}");
     }
 }

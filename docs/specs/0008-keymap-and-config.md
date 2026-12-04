@@ -313,7 +313,7 @@ Assumptions, checked at acceptance by hand: which `C-`/`M-` keys the user's term
 
 ## Out of scope
 
-- The in-page filter (`/` on pages other than search) and sorting (decision 1). The filter is [0012](0012-filter.md) (implemented); sorting stays out of scope
+- The in-page filter (`/` on pages other than search) and sorting (decision 1). The filter is [0012](0012-filter.md) (implemented); sorting is [0031](0031-sort.md)
 - Live reload of either file; a command that prints the effective config
 - Themes and colours (spotify-player's `theme.toml`), icons, border and progress-bar styles, `playback_format`
 - The playback window's position and height (spotify-player's `[layout]` rest), the artist page's split

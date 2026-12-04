@@ -91,6 +91,7 @@ fn list<T>(items: Vec<T>, offset: u32, total: u32) -> ListPage<T> {
         total,
         hidden: 0,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -702,6 +703,7 @@ fn ac10_scroll_loads() {
         total: 548,
         hidden: 37,
         positions: Vec::new(),
+        added: Vec::new(),
     };
     reply(
         &mut state,
@@ -2715,6 +2717,7 @@ fn ac21_remove_after_a_video_sends_its_position() {
         etag: Some("e1".into()),
         tracks: ListPage {
             positions: vec![0, 2],
+            added: Vec::new(),
             ..list(tracks([4, 6]), 0, 3)
         },
     };
@@ -3564,6 +3567,7 @@ fn own_playlist_at(ids: &[u64], at: Vec<u32>, total: u32) -> State {
         etag: Some("e1".into()),
         tracks: ListPage {
             positions: at,
+            added: Vec::new(),
             ..list(tracks(ids.iter().copied()), 0, total)
         },
     };

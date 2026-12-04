@@ -914,6 +914,7 @@ fn list<T>(items: Vec<T>, total: u32, hidden: u32) -> ListPage<T> {
         total,
         hidden,
         positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -1565,6 +1566,9 @@ fn ac17_no_panic_any_size() {
         library_with_count(Some(0)),
         library_with_count(None),
         collected_row_popup(),
+        // 0031 AC10: sorted windows.
+        sorted(favorites_whole(), "StSr"),
+        sorted(library_whole(), "Sla"),
     ];
     let sizes = (0..=120)
         .step_by(7)
@@ -5123,4 +5127,138 @@ fn ac10_collected_tracks_row_actions() {
         assert!(!text.contains(absent), "{absent}:\n{text}");
     }
     insta::assert_snapshot!("ac10_collected_tracks_row_actions", text);
+}
+
+/// Spec 0031: *Collected Tracks*, complete (three tracks of three).
+fn favorites_whole() -> State {
+    let mut state = state_of(playing());
+    let id = ask(&mut state, &[Key::Char('g'), Key::Char('y')]);
+    let mut tracks = browse_tracks(2);
+    tracks.push(track(
+        500,
+        "Another Song",
+        "Bring Me The Horizon",
+        "Sempiternal",
+        Some(201),
+    ));
+    answer(
+        &mut state,
+        id,
+        LibraryResponse::Page(PageData::FavoriteTracks {
+            tracks: list(tracks, 3, 0),
+        }),
+    );
+    state
+}
+
+/// Spec 0031: the library page with its three lists complete.
+fn library_whole() -> State {
+    let mut state = state_of(playing());
+    let id = ask(&mut state, &[Key::Char('g'), Key::Char('l')]);
+    let PageData::Library {
+        playlists,
+        albums,
+        artists,
+        collected_tracks,
+    } = library_data()
+    else {
+        unreachable!()
+    };
+    let whole = |n: usize| n as u32;
+    answer(
+        &mut state,
+        id,
+        LibraryResponse::Page(PageData::Library {
+            playlists: list(playlists.items.clone(), whole(playlists.items.len()), 0),
+            albums: list(albums.items.clone(), whole(albums.items.len()), 0),
+            artists: list(artists.items.clone(), whole(artists.items.len()), 0),
+            collected_tracks,
+        }),
+    );
+    state
+}
+
+fn sorted(mut state: State, keys: &str) -> State {
+    let keys: Vec<Key> = keys.chars().map(Key::Char).collect();
+    press(&mut state, &keys);
+    state
+}
+
+/// 0031 AC10: the sort in each window's title, after the count.
+#[test]
+fn ac10_sort_titles() {
+    let cases: Vec<(&str, State, &str)> = vec![
+        (
+            "by title",
+            sorted(favorites_whole(), "St"),
+            "Collected Tracks (3 · by title)",
+        ),
+        (
+            "reversed",
+            sorted(favorites_whole(), "StSr"),
+            "Collected Tracks (3 · by title, reversed)",
+        ),
+        (
+            "Tidal's order reversed",
+            sorted(favorites_whole(), "Sr"),
+            "Collected Tracks (3 · reversed)",
+        ),
+        (
+            "by artists",
+            sorted(favorites_whole(), "Sa"),
+            "Collected Tracks (3 · by artists)",
+        ),
+        (
+            "by album",
+            sorted(favorites_whole(), "SA"),
+            "Collected Tracks (3 · by album)",
+        ),
+        (
+            "by duration",
+            sorted(favorites_whole(), "Sd"),
+            "Collected Tracks (3 · by duration)",
+        ),
+        (
+            "back to Tidal's order",
+            sorted(favorites_whole(), "StSt"),
+            "Collected Tracks (3)",
+        ),
+        (
+            "with a filter",
+            with_filter(sorted(favorites_whole(), "Sa"), "song", true),
+            "Collected Tracks (3 · by artists · /song · 3 matches)",
+        ),
+        (
+            "an album",
+            sorted(album_page(browse_tracks(9)), "Sd"),
+            "(9 · by duration)",
+        ),
+        (
+            "the library",
+            sorted(library_whole(), "Sla"),
+            "Playlists (3 · by name)",
+        ),
+    ];
+    for (name, state, title) in cases {
+        let text = draw(&state, 200, 40);
+        assert!(text.contains(title), "{name}: {title:?} missing:\n{text}");
+    }
+}
+
+/// 0031 AC10: 80 × 24: *Collected Tracks* sorted by title, the same
+/// reversed, sorted with a kept filter, the library sorted by name.
+#[test]
+fn ac10_sort_80x24() {
+    let states = [
+        ("ac10_sort_by_title", sorted(favorites_whole(), "St")),
+        ("ac10_sort_reversed", sorted(favorites_whole(), "StSr")),
+        (
+            "ac10_sort_filtered",
+            with_filter(sorted(favorites_whole(), "Sa"), "song", true),
+        ),
+        ("ac10_sort_library", sorted(library_whole(), "Sla")),
+    ];
+    for (name, state) in states {
+        insta::assert_snapshot!(name, draw(&state, 80, 24));
+    }
 }
