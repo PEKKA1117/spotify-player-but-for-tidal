@@ -710,7 +710,7 @@ fn cases() -> Vec<Case> {
         true,
     ));
 
-    // All artists failing is an answer, not an error: the caller names them.
+    // Every artist failing fails the request, with the first artist's error.
     let mut world = World::new(vec![
         (A, [vec![], vec![], vec![]]),
         (B, [vec![], vec![], vec![]]),
@@ -718,12 +718,12 @@ fn cases() -> Vec<Case> {
     world.artists[0].1[1] = Answer::Fails(500, SERVER_500);
     world.artists[1].1[2] = Answer::Fails(429, "{}");
     cases.push(Case {
-        name: "all artists failing is still an answer",
+        name: "all artists failing fails the request with the first one's error",
         world,
         since: Some("2026-12-01"),
         first_months: 3,
         artists: vec![B, A],
-        want: ok("2026-12-01", vec![], &[B, A]),
+        want: Err("Tidal answered 429: try again in a moment"),
         asked: None,
         among: vec![playlist_line(0)],
     });

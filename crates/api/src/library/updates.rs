@@ -17,6 +17,8 @@
 //!   the list's last, as one whose last release is before the range.
 //! - **A release whose day the stop rule cannot read** (no `releaseDate`
 //!   on the page's last row) does not stop the paging.
+//! - **Every artist failing** fails the request with the first artist's
+//!   error (in the order asked); some failing is an answer with `failed`.
 //! - **A failed artist's tracks** are not offered under another artist's
 //!   release: only the artists that were read are the tracked artists
 //!   `candidates` looks for.
@@ -96,6 +98,7 @@ impl LibraryClient {
 
         let mut read: Vec<ArtistRef> = Vec::new();
         let mut failed: Vec<ArtistRef> = Vec::new();
+        let mut first_error: Option<LibraryError> = None;
         let mut releases: Vec<(u64, Release)> = Vec::new();
         for (index, outcome) in outcomes {
             let artist = artists[index].clone();
@@ -108,8 +111,17 @@ impl LibraryClient {
                         }
                     }
                 }
-                Err(_) => failed.push(artist),
+                Err(error) => {
+                    first_error.get_or_insert(error);
+                    failed.push(artist);
+                }
             }
+        }
+        // Every artist failing fails the request, as a failed page does.
+        if read.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
         let releases: Vec<Release> = releases.into_iter().map(|(_, r)| r).collect();
         Ok(Updates {

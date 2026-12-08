@@ -212,7 +212,7 @@ fn king_for_a_day() -> Track {
         album: collide_ref(),
         duration: Some(Duration::from_secs(236)),
         streamable: true,
-        isrc: None,
+        isrc: Some("US5261216602".into()),
     }
 }
 
@@ -225,7 +225,7 @@ fn hell_above() -> Track {
         album: collide_ref(),
         duration: Some(Duration::from_secs(224)),
         streamable: true,
-        isrc: None,
+        isrc: Some("US5261216602".into()),
     }
 }
 
