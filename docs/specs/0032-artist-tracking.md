@@ -202,10 +202,10 @@ Verified (2026-12-08, recorded fixtures `crates/api/tests/fixtures/metadata/play
 
 Still assumed:
 
-- A1: the three lists stay in `releaseDate` order past their first page (seen on first pages only; the stop rule depends on it). Checked at acceptance on an artist with more than 50 EPs and singles
+- A1: the three lists stay in `releaseDate` order past their first page (seen on first pages only; the stop rule depends on it). Checked at acceptance on an artist with more than 50 EPs and singles. **Held** (2026-12-09, TryHardNinja, 220 EPs and singles, release days from Tidal's public album pages): rows 47–54 of EPs and singles, across the 50th, run 2022-11-18, 10-21, 10-08, 10-01, 09-10, 04-15, 03-20, 03-20, newest first
 - A2: Tidal's description limit is somewhere from 4000 to 7999 characters; this spec uses 4000
 - A3: a release announced for a later day has a `streamStartDate` after today (none was seen)
-- A4: a track on which the artist is featured inside another artist's album (not credited on the album) is listed in *Appears on* through that album; not seen either way. If it is not, such features are not offered: checked at the hands-on run
+- A4: a track on which the artist is featured inside another artist's album (not credited on the album) is listed in *Appears on* through that album; not seen either way. If it is not, such features are not offered: checked at the hands-on run. Still open after the run of 2026-12-09, which met no such track (the one Appears on track offered, Mori Calliope's on the compilation *J-POP ON : GAME MODE*, lists Mori Calliope as the track's main artist)
 - A5: the description written through `POST playlists/{uuid}` is what Tidal's own apps show (seen read back through the API, not in the apps)
 
 ## Decisions
