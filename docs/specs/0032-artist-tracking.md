@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0032-artist-tracking.md)
 
-- **Status**: draft (2026-12-08)
+- **Status**: approved 2026-12-08 (the user accepted decisions 14–22 as proposed and asked to implement); draft 2026-12-08
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#125](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/125) (the CLI counterpart is [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126))
 - **Depends on**: 0006 (implemented: pages, the actions popup, the playlist picker, the artist's lists, the hidden-version words, the whole-list load), 0008 (implemented: `app.toml`, the keymap, the keys help), 0012 (implemented: the filter), 0013 (implemented: key hints), 0019 (implemented: `y/n` questions, `confirm_removals`), 0020 (implemented: the selection), 0022 (implemented: own-playlist actions, the description under the page title, `EditPlaylist`), 0028 (implemented: *Collected Tracks*, which is not a Tidal playlist), 0031 (implemented: sorting a window)
@@ -226,7 +226,7 @@ Answered by the user on 2026-12-08, in #125:
 12. *(`logout` has nothing to forget)*
 13. ***Track in playlist…*** reuses the *Add to playlist…* picker, *New playlist…* first
 
-Proposed by this draft, to be answered:
+Proposed by this draft and accepted as proposed by the user on 2026-12-08:
 
 14. **The block's format**: the notice line, `since:` and one `artist: <id> <name>` per artist (above). *Alternatives*: one line of JSON (shorter, unreadable in Tidal's apps); IDs without names (shorter, but the TUI would fetch every name to show `tracking …`)
 15. **Sources of new tracks**: the artist's albums, EPs and singles, and *Appears on*, then each new release's tracks filtered to those with the artist on the track. *All tracks* (credits) is not used: the probe found it misses featured singles, orders by popularity and must be read whole. *Alternative*: *Appears on* plus *All tracks* (6 more requests for an artist like TryHardNinja, for 1 more featured track in the probe)

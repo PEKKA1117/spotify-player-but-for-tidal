@@ -3,7 +3,7 @@
 <a id="0032--artist-tracking-playlists"></a>
 # 0032 — 追蹤藝人的播放清單
 
-- **狀態**：draft (2026-12-08)
+- **狀態**：approved 2026-12-08（使用者照提案接受決策 14–22，並要求實作）；draft 2026-12-08
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#125](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/125)（CLI 對應的是 [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)）
 - **相依於**：0006（implemented：頁面、動作彈出視窗、播放清單選擇器、藝人的清單、隱藏版本的字詞、整份清單的載入）、0008（implemented：`app.toml`、按鍵對應、按鍵說明）、0012（implemented：篩選）、0013（implemented：按鍵提示）、0019（implemented：`y/n` 問題、`confirm_removals`）、0020（implemented：選取）、0022（implemented：自己播放清單的動作、頁面標題下的描述、`EditPlaylist`）、0028（implemented：*Collected Tracks*，它不是 Tidal 播放清單）、0031（implemented：排序視窗）
@@ -245,7 +245,7 @@ artist: 9320271 Nico Collins
 12. *（`logout` 沒有需要遺忘的東西）*
 13. ***Track in playlist…*** 重用 *Add to playlist…* 的選擇器，*New playlist…* 排第一
 
-本草案提出、待回答：
+本草案提出，使用者於 2026-12-08 照提案接受：
 
 14. **區塊的格式**：提示行、`since:`，以及每位藝人一行 `artist: <id> <name>`（見上文）。*其他選項*：一行 JSON（較短，但在 Tidal 的應用程式中無法閱讀）；只有 ID 而沒有名稱（較短，但 TUI 為了顯示 `tracking …` 得取得每一個名稱）
 15. **新曲目的來源**：藝人的專輯、EP 與單曲，以及 *Appears on*，然後把每個新發行項目的曲目篩選成曲目上有該藝人的。不使用 *All tracks*（credits）：探測發現它漏掉客串的單曲、依人氣排序，而且必須整份讀取。*其他選項*：*Appears on* 加上 *All tracks*（像 TryHardNinja 這樣的藝人要多 6 次請求，在探測中只多得到 1 首客串曲目）
