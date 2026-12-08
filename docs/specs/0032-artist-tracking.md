@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0032-artist-tracking.md)
 
-- **Status**: approved 2026-12-08 (the user accepted decisions 14–22 as proposed and asked to implement); draft 2026-12-08
+- **Status**: implemented (2026-12-09); approved 2026-12-08 (the user accepted decisions 14–22 as proposed and asked to implement); draft 2026-12-08
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#125](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/125) (the CLI counterpart is [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126))
 - **Depends on**: 0006 (implemented: pages, the actions popup, the playlist picker, the artist's lists, the hidden-version words, the whole-list load), 0008 (implemented: `app.toml`, the keymap, the keys help), 0012 (implemented: the filter), 0013 (implemented: key hints), 0019 (implemented: `y/n` questions, `confirm_removals`), 0020 (implemented: the selection), 0022 (implemented: own-playlist actions, the description under the page title, `EditPlaylist`), 0028 (implemented: *Collected Tracks*, which is not a Tidal playlist), 0031 (implemented: sorting a window)

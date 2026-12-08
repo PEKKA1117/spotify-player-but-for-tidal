@@ -3,7 +3,7 @@
 <a id="0032--artist-tracking-playlists"></a>
 # 0032 — 追蹤藝人的播放清單
 
-- **狀態**：approved 2026-12-08（使用者照提案接受決策 14–22，並要求實作）；draft 2026-12-08
+- **狀態**：implemented (2026-12-09)；approved 2026-12-08（使用者照提案接受決策 14–22，並要求實作）；draft 2026-12-08
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#125](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/125)（CLI 對應的是 [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)）
 - **相依於**：0006（implemented：頁面、動作彈出視窗、播放清單選擇器、藝人的清單、隱藏版本的字詞、整份清單的載入）、0008（implemented：`app.toml`、按鍵對應、按鍵說明）、0012（implemented：篩選）、0013（implemented：按鍵提示）、0019（implemented：`y/n` 問題、`confirm_removals`）、0020（implemented：選取）、0022（implemented：自己播放清單的動作、頁面標題下的描述、`EditPlaylist`）、0028（implemented：*Collected Tracks*，它不是 Tidal 播放清單）、0031（implemented：排序視窗）
