@@ -412,3 +412,22 @@ fn ac3_candidates() {
     assert!(got(&[], &[]).is_empty());
     assert!(candidates(&[], &releases, &[], &words).is_empty());
 }
+
+/// AC2: a `Date` crosses the protocol as `"YYYY-MM-DD"`, the form the state
+/// block writes, and a malformed one is refused.
+#[test]
+fn ac2_date_on_the_wire() {
+    let json = serde_json::to_string(&d("2026-02-28")).unwrap();
+    assert_eq!(json, r#""2026-02-28""#);
+    assert_eq!(
+        serde_json::from_str::<Date>(&json).unwrap(),
+        d("2026-02-28")
+    );
+    for bad in [
+        r#""2026-02-30""#,
+        r#""2026-2-28""#,
+        r#"{"year":2026,"month":2,"day":28}"#,
+    ] {
+        assert!(serde_json::from_str::<Date>(bad).is_err(), "{bad}");
+    }
+}
