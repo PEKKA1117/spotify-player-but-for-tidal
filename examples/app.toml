@@ -90,6 +90,10 @@ page_size = 100
 # (TIDAL_PLAYER_SEARCH_PAGE_SIZE)
 search_page_size = 20
 
+# How many months back the first update of an artist-tracking playlist looks:
+# 1 to 120. (TIDAL_PLAYER_TRACKING_FIRST_MONTHS)
+tracking_first_months = 3
+
 # Words that hide alternate versions from an artist's "All tracks"; [] hides
 # nothing. (TIDAL_PLAYER_HIDE_VERSIONS, comma-separated)
 hide_versions = [

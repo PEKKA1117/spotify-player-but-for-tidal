@@ -303,6 +303,9 @@ pub fn parse_app_toml(path: &Path, text: &str) -> Result<AppConfig, ConfigError>
             "search_page_size" => {
                 config.search_page_size = Some(int_in(path, key, value, 1, 1000)? as u32);
             }
+            "tracking_first_months" => {
+                config.tracking_first_months = Some(int_in(path, key, value, 1, 120)? as u32);
+            }
             "hide_versions" => config.hide_versions = Some(words(path, key, value)?),
             "hide_browse_pages" => config.hide_browse_pages = Some(words(path, key, value)?),
             "layout" => config.layout = layout(path, value)?,
