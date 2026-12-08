@@ -122,13 +122,16 @@ fn dated(base: u64, n: u64) -> Vec<Value> {
         .collect()
 }
 
+/// `(artist, answered at, delay)` of each list request.
+type Trace = Arc<Mutex<Vec<(u64, Instant, Duration)>>>;
+
 /// A paged list: `limit` and `offset` of the request slice `items`; the
 /// total is all of them. With a trace it records when each request was
 /// answered, and answers `delay` later.
 struct Paged {
     items: Vec<Value>,
     delay: Duration,
-    trace: Option<(u64, Arc<Mutex<Vec<(u64, Instant, Duration)>>>)>,
+    trace: Option<(u64, Trace)>,
 }
 
 impl Paged {

@@ -1614,6 +1614,9 @@ struct AlbumDto {
     /// `YYYY-MM-DD`.
     #[serde(rename = "releaseDate")]
     release_date: Option<String>,
+    /// `YYYY-MM-DDTHH:MM:SS.sss+0000`: when it can be streamed (spec 0032).
+    #[serde(default, rename = "streamStartDate")]
+    stream_start_date: Option<String>,
     /// `ALBUM`, `EP`, `SINGLE`, ...
     #[serde(rename = "type")]
     kind: Option<String>,
