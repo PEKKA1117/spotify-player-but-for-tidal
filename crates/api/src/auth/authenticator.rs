@@ -100,6 +100,12 @@ impl Authenticator {
         self.status.subscribe()
     }
 
+    /// The authenticator's clock: what a request that needs "today" reads,
+    /// so tests set the day (spec 0032).
+    pub fn now(&self) -> std::time::SystemTime {
+        self.clock.now()
+    }
+
     /// The account's user ID and country code.
     pub async fn account(&self) -> (u64, String) {
         let state = self.state.lock().await;

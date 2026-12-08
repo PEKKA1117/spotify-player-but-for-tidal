@@ -62,6 +62,8 @@ pub struct AppConfig {
     pub release_paused: Option<Option<Duration>>,
     pub page_size: Option<u32>,
     pub search_page_size: Option<u32>,
+    /// Spec 0032 AC13.
+    pub tracking_first_months: Option<u32>,
     pub hide_versions: Option<Vec<String>>,
     /// Spec 0024 "Hiding pages".
     pub hide_browse_pages: Option<Vec<String>>,

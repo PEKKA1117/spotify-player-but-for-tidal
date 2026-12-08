@@ -157,6 +157,7 @@ pub trait Library: Send + Sync {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
+        first_months: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>>;
 }
 
@@ -170,10 +171,14 @@ impl Library for NoLibrary {
         _: LibraryRequest,
         _: u32,
         _: Vec<String>,
+        _: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async { Err("library not available".to_owned()) })
     }
 }
+
+/// `tracking_first_months` when nothing sets it (spec 0032 AC13).
+pub const DEFAULT_FIRST_MONTHS: u32 = 3;
 
 /// What the player passes to every [`Library::request`] (spec 0006 "Lists
 /// load as you scroll", "The artist's *All tracks*").
@@ -184,6 +189,9 @@ pub struct LibrarySettings {
     /// scroll").
     pub search_page_size: u32,
     pub hidden_words: Vec<String>,
+    /// How far back an artist update with no baseline looks, in months
+    /// (`tracking_first_months`, spec 0032), 1 to 120.
+    pub first_months: u32,
 }
 
 impl Default for LibrarySettings {
@@ -195,6 +203,7 @@ impl Default for LibrarySettings {
                 .iter()
                 .map(|w| (*w).to_owned())
                 .collect(),
+            first_months: DEFAULT_FIRST_MONTHS,
         }
     }
 }
@@ -217,9 +226,10 @@ impl Library for LibraryClient {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
+        first_months: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
-            LibraryClient::request(self, request, page_size, &hidden_words)
+            LibraryClient::request(self, request, page_size, &hidden_words, first_months)
                 .await
                 .map_err(|e| e.to_string())
         })
@@ -272,15 +282,21 @@ impl Library for LyricsCache {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
+        first_months: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         let LibraryRequest::Page(PageRequest::Lyrics(track)) = request else {
-            return self.inner.request(request, page_size, hidden_words);
+            return self
+                .inner
+                .request(request, page_size, hidden_words, first_months);
         };
         Box::pin(async move {
             if let Some(lyrics) = self.hit(track) {
                 return Ok(LibraryResponse::Page(PageData::Lyrics { track, lyrics }));
             }
-            let response = self.inner.request(request, page_size, hidden_words).await;
+            let response = self
+                .inner
+                .request(request, page_size, hidden_words, first_months)
+                .await;
             if let Ok(LibraryResponse::Page(PageData::Lyrics { lyrics, .. })) = &response {
                 self.keep(track, lyrics.clone());
             }
@@ -1549,9 +1565,12 @@ impl Jobs for TokioJobs {
         let library = Arc::clone(&self.library);
         let page_size = self.library_settings.page_size_for(&request);
         let hidden_words = self.library_settings.hidden_words.clone();
+        let first_months = self.library_settings.first_months;
         let results = self.results.clone();
         self.runtime.spawn(async move {
-            let result = library.request(request, page_size, hidden_words).await;
+            let result = library
+                .request(request, page_size, hidden_words, first_months)
+                .await;
             let _ = results.send(RuntimeInput::LibraryDone {
                 client,
                 id,

@@ -114,7 +114,12 @@ impl Setup {
     async fn browse(&self, target: BrowseRef) -> Result<PageData, LibraryError> {
         match self
             .client
-            .request(LibraryRequest::Page(PageRequest::Browse(target)), SIZE, &[])
+            .request(
+                LibraryRequest::Page(PageRequest::Browse(target)),
+                SIZE,
+                &[],
+                3,
+            )
             .await?
         {
             LibraryResponse::Page(page) => Ok(page),
@@ -138,6 +143,7 @@ impl Setup {
                 },
                 SIZE,
                 &[],
+                3,
             )
             .await?
         {
@@ -920,7 +926,11 @@ async fn ac8_refused_paths_send_nothing() {
     ];
     for (name, (request, bad)) in table {
         let s = Setup::new().await;
-        let err = s.client.request(request, SIZE, &[]).await.expect_err(name);
+        let err = s
+            .client
+            .request(request, SIZE, &[], 3)
+            .await
+            .expect_err(name);
         assert_eq!(
             err.to_string(),
             format!("Not a Tidal page: {bad}"),

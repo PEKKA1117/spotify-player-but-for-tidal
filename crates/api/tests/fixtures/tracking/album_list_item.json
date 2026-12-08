@@ -1,0 +1,26 @@
+{
+  "id": 9001,
+  "title": "Release One",
+  "duration": 600,
+  "streamReady": true,
+  "allowStreaming": true,
+  "streamStartDate": "2026-11-20T00:00:00.000+0000",
+  "numberOfTracks": 3,
+  "numberOfVolumes": 1,
+  "releaseDate": "2026-11-20",
+  "type": "SINGLE",
+  "explicit": false,
+  "audioQuality": "LOSSLESS",
+  "artists": [
+    {
+      "id": 3001,
+      "name": "Artist A",
+      "type": "MAIN",
+      "picture": null
+    }
+  ],
+  "artist": {
+    "id": 3001,
+    "name": "Artist A"
+  }
+}

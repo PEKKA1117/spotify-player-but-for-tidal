@@ -3,8 +3,8 @@ use crate::settings::{
     AUTOPLAY_VAR, CONFIRM_REMOVALS_VAR, COVER_IMG_PROTOCOL_VAR, COVER_IMG_ROWS_VAR, COVER_IMG_VAR,
     DEVICE_VAR, HIDE_VERSIONS_VAR, KEY_HINTS_DELAY_VAR, KEY_HINTS_VAR, MAX_COVER_ARTS_VAR,
     MPRIS_VAR, PAGE_SIZE_VAR, PREVIOUS_RESTART_VAR, QUALITY_VAR, RELEASE_PAUSED_VAR,
-    REMEMBER_PLAYBACK_VAR, SEARCH_PAGE_SIZE_VAR, SEEK_STEP_VAR, VOLUME_STEP_VAR,
-    resolve_play_config_with, resolve_player_config_with, resolve_settings_with,
+    REMEMBER_PLAYBACK_VAR, SEARCH_PAGE_SIZE_VAR, SEEK_STEP_VAR, TRACKING_FIRST_MONTHS_VAR,
+    VOLUME_STEP_VAR, resolve_play_config_with, resolve_player_config_with, resolve_settings_with,
 };
 
 const PATH: &str = "/c/app.toml";
@@ -1783,4 +1783,80 @@ fn ac13_notify_reaches_the_settings() {
         &resolve_player_config_with(&AppConfig::default(), |_| None).unwrap(),
     );
     assert!(cached.cover_dir.is_some(), "the cover cache");
+}
+
+/// Spec 0032 AC13: `tracking_first_months` is an integer from 1 to 120
+/// (default 3), `TIDAL_PLAYER_TRACKING_FIRST_MONTHS` overrides the file,
+/// and a value out of range is 0008's config error; the player's
+/// library settings carry it to the library client.
+#[test]
+fn ac13_tracking_first_months() {
+    let path = Path::new(PATH);
+    // The file's range, the messages as every integer setting's.
+    for (name, text, want) in bounds("tracking_first_months", 1, 120) {
+        let got = parse_app_toml(path, &text).map(|_| ()).map_err(|e| e.0);
+        assert_eq!(got, want, "{name}: {text}");
+    }
+    // The file's value is read as written.
+    let file = parse_app_toml(path, "tracking_first_months = 12").expect("it parses");
+    assert_eq!(file.tracking_first_months, Some(12));
+    assert_eq!(
+        parse_app_toml(path, "").unwrap().tracking_first_months,
+        None
+    );
+
+    // (case, app.toml, variable, what the library settings carry, or the error)
+    type Case = (
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+        Result<u32, &'static str>,
+    );
+    let cases: &[Case] = &[
+        ("default", "", None, Ok(3)),
+        ("file", "tracking_first_months = 10", None, Ok(10)),
+        ("file at 1", "tracking_first_months = 1", None, Ok(1)),
+        ("file at 120", "tracking_first_months = 120", None, Ok(120)),
+        (
+            "env over file",
+            "tracking_first_months = 10",
+            Some("15"),
+            Ok(15),
+        ),
+        ("env without a file", "", Some("24"), Ok(24)),
+        (
+            "empty env falls through",
+            "tracking_first_months = 10",
+            Some(""),
+            Ok(10),
+        ),
+        ("env at 120", "", Some("120"), Ok(120)),
+        ("env zero", "", Some("0"), Err(TRACKING_FIRST_MONTHS_VAR)),
+        ("env 121", "", Some("121"), Err(TRACKING_FIRST_MONTHS_VAR)),
+        ("env text", "", Some("x"), Err(TRACKING_FIRST_MONTHS_VAR)),
+        (
+            "invalid env, valid file",
+            "tracking_first_months = 10",
+            Some("x"),
+            Err(TRACKING_FIRST_MONTHS_VAR),
+        ),
+    ];
+    for (name, text, var, want) in cases {
+        let file = parse_app_toml(path, text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let env = |key: &str| {
+            var.filter(|_| key == TRACKING_FIRST_MONTHS_VAR)
+                .map(str::to_owned)
+        };
+        let got = resolve_player_config_with(&file, env).map(|p| p.library.first_months);
+        match want {
+            Ok(months) => assert_eq!(got.as_ref().ok(), Some(months), "{name}: {got:?}"),
+            Err(var) => {
+                let err = got.expect_err(name).to_string();
+                assert!(
+                    err.contains(var) && err.contains("1 to 120"),
+                    "{name}: {err}"
+                );
+            }
+        }
+    }
 }

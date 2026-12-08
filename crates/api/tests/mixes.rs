@@ -119,7 +119,7 @@ impl Setup {
         request: LibraryRequest,
         page_size: u32,
     ) -> Result<LibraryResponse, LibraryError> {
-        self.client.request(request, page_size, &[]).await
+        self.client.request(request, page_size, &[], 3).await
     }
 
     /// Every request received, in order.
@@ -386,7 +386,7 @@ async fn errors_unchanged(request: LibraryRequest) {
         "{request:?}"
     );
     let error = unreachable_client()
-        .request(request.clone(), SIZE, &[])
+        .request(request.clone(), SIZE, &[], 3)
         .await
         .unwrap_err();
     assert!(
