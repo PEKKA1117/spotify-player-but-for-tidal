@@ -1,0 +1,40 @@
+{
+  "type": "track",
+  "cut": null,
+  "item": {
+    "id": 5000,
+    "title": "Playlist Track",
+    "duration": 200,
+    "allowStreaming": true,
+    "streamReady": true,
+    "streamStartDate": "2020-01-01T00:00:00.000+0000",
+    "trackNumber": 1,
+    "volumeNumber": 1,
+    "version": null,
+    "isrc": "XXXX20000000",
+    "audioModes": [
+      "STEREO"
+    ],
+    "artist": {
+      "id": 3009,
+      "name": "Artist Z",
+      "type": "MAIN",
+      "picture": null
+    },
+    "artists": [
+      {
+        "id": 3009,
+        "name": "Artist Z",
+        "type": "MAIN",
+        "picture": null
+      }
+    ],
+    "album": {
+      "id": 2009,
+      "title": "Old Album",
+      "cover": "00000000-0000-4000-8000-000000000002",
+      "vibrantColor": "#ecd369",
+      "videoCover": null
+    }
+  }
+}

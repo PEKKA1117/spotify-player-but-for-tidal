@@ -45,6 +45,7 @@ use crate::auth::{AuthError, Authenticator};
 use crate::metadata::{ArtistDto, REQUEST_TIMEOUT, TrackDto};
 
 mod browse;
+mod updates;
 
 /// Tidal's `subStatus` for an unknown item (on a `404`).
 const SUB_STATUS_NOT_FOUND: u64 = 2001;
@@ -173,12 +174,15 @@ impl LibraryClient {
     /// Answers one request. `page_size` (1-10 000) is the size of the first
     /// page of each list in a `Page` request; `More` carries its own
     /// `limit`. Each request is clamped to the endpoint's largest page.
-    /// `hidden_words` is the hidden-version word list of the credits.
+    /// `hidden_words` is the hidden-version word list of the credits and of
+    /// an artist update; `first_months` (1-120) is how far back an update
+    /// with no baseline looks (spec 0032).
     pub async fn request(
         &self,
         request: LibraryRequest,
         page_size: u32,
         hidden_words: &[String],
+        first_months: u32,
     ) -> Result<LibraryResponse> {
         match request {
             LibraryRequest::Page(page) => {
@@ -251,8 +255,14 @@ impl LibraryClient {
                 self.set_playlist_public(&uuid, public).await?;
                 Ok(LibraryResponse::Done)
             }
-            // spec 0032 AC4: S2 implements
-            LibraryRequest::ArtistUpdates { .. } => Err(LibraryError::Malformed("artist updates")),
+            LibraryRequest::ArtistUpdates {
+                uuid,
+                artists,
+                since,
+            } => self
+                .artist_updates(&uuid, &artists, since, hidden_words, first_months)
+                .await
+                .map(LibraryResponse::Updates),
         }
     }
 
@@ -1604,6 +1614,9 @@ struct AlbumDto {
     /// `YYYY-MM-DD`.
     #[serde(rename = "releaseDate")]
     release_date: Option<String>,
+    /// `YYYY-MM-DDTHH:MM:SS.sss+0000`: when it can be streamed (spec 0032).
+    #[serde(default, rename = "streamStartDate")]
+    stream_start_date: Option<String>,
     /// `ALBUM`, `EP`, `SINGLE`, ...
     #[serde(rename = "type")]
     kind: Option<String>,

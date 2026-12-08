@@ -284,6 +284,7 @@ fn ac4_tokio_jobs_search_page_size() {
         page_size: 100,
         search_page_size: 7,
         hidden_words: vec!["live".to_owned()],
+        first_months: 3,
     };
     let (tx, rx) = mpsc::channel();
     let mut jobs = TokioJobs::new(
@@ -1557,6 +1558,7 @@ impl Library for CountingApi {
         request: LibraryRequest,
         _: u32,
         _: Vec<String>,
+        _: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
             let LibraryRequest::Page(PageRequest::Lyrics(track)) = request else {
@@ -1655,6 +1657,7 @@ fn ac4_lyrics_cache() {
                         LibraryRequest::Page(PageRequest::Lyrics(track)),
                         100,
                         vec![],
+                        3,
                     ));
                     if api.failing.lock().unwrap().contains(&track) {
                         assert!(got.is_err(), "{name} step {n}: {got:?}");

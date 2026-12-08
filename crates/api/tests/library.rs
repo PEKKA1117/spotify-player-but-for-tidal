@@ -133,7 +133,7 @@ impl Setup {
     }
 
     async fn ask(&self, request: LibraryRequest) -> Result<LibraryResponse, LibraryError> {
-        self.client.request(request, 100, &words()).await
+        self.client.request(request, 100, &words(), 3).await
     }
 
     /// Every request received, in order.
@@ -222,7 +222,7 @@ fn trk(id: u64, title: &str, version: Option<&str>) -> Track {
         }),
         duration: Some(Duration::from_secs(291)),
         streamable: true,
-        isrc: None,
+        isrc: Some("XXXX11000001".into()),
     }
 }
 
@@ -662,7 +662,12 @@ async fn ac4_lists() {
         }
         let got = s
             .client
-            .request(more(row.list.clone(), row.offset, row.limit), 100, &words())
+            .request(
+                more(row.list.clone(), row.offset, row.limit),
+                100,
+                &words(),
+                3,
+            )
             .await;
         assert_eq!(got, Ok(LibraryResponse::Items(row.want)), "{}", row.name);
         let mut got_seen = s.seen().await;
@@ -821,7 +826,7 @@ async fn ac5_pages() {
     .await;
     let got = s
         .client
-        .request(LibraryRequest::Page(PageRequest::Library), 100, &words())
+        .request(LibraryRequest::Page(PageRequest::Library), 100, &words(), 3)
         .await
         .unwrap();
     let LibraryResponse::Page(PageData::Library {
@@ -884,6 +889,7 @@ async fn ac5_pages() {
             LibraryRequest::Page(PageRequest::FavoriteTracks),
             7,
             &words(),
+            3,
         )
         .await;
     let LibraryResponse::Page(PageData::FavoriteTracks { tracks }) = got.unwrap() else {
@@ -1200,7 +1206,7 @@ async fn ac6_credits() {
     // An empty word list hides only the Atmos-only copy.
     let got = s
         .client
-        .request(more(ListRef::Credits(3001), 0, 100), 100, &[])
+        .request(more(ListRef::Credits(3001), 0, 100), 100, &[], 3)
         .await
         .unwrap();
     let LibraryResponse::Items(ListItems::Credits(page)) = got else {
@@ -1215,7 +1221,7 @@ async fn ac6_credits() {
     // A smaller ask than Tidal's 50 keeps the first rows only.
     let got = s
         .client
-        .request(more(ListRef::Credits(3001), 0, 2), 100, &words())
+        .request(more(ListRef::Credits(3001), 0, 2), 100, &words(), 3)
         .await
         .unwrap();
     let LibraryResponse::Items(ListItems::Credits(page)) = got else {
@@ -1976,7 +1982,7 @@ async fn ac7_errors_pass_through() {
         );
         // Nothing listens on the port.
         let client = unreachable_client();
-        let error = client.request(request, 100, &words()).await.unwrap_err();
+        let error = client.request(request, 100, &words(), 3).await.unwrap_err();
         assert!(
             error.to_string().starts_with("Could not reach Tidal: "),
             "{name}: {error}"

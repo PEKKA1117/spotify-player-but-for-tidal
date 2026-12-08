@@ -38,6 +38,7 @@ fn bin(tmp: &Path) -> Command {
         "PAGE_SIZE",
         "SEARCH_PAGE_SIZE",
         "HIDE_VERSIONS",
+        "TRACKING_FIRST_MONTHS",
         "COVER_IMG",
         "COVER_IMG_ROWS",
         "COVER_IMG_PROTOCOL",

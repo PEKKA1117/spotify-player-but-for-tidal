@@ -119,7 +119,7 @@ impl Setup {
         request: LibraryRequest,
         page_size: u32,
     ) -> Result<LibraryResponse, LibraryError> {
-        self.client.request(request, page_size, &[]).await
+        self.client.request(request, page_size, &[], 3).await
     }
 
     /// Every request received, in order.
@@ -216,7 +216,7 @@ fn track(id: u64, title: &str, by: ArtistRef) -> Track {
         }),
         duration: Some(Duration::from_secs(200 + id % 100)),
         streamable: true,
-        isrc: None,
+        isrc: Some(format!("XX{:010}", id % 1000)),
     }
 }
 
@@ -386,7 +386,7 @@ async fn errors_unchanged(request: LibraryRequest) {
         "{request:?}"
     );
     let error = unreachable_client()
-        .request(request.clone(), SIZE, &[])
+        .request(request.clone(), SIZE, &[], 3)
         .await
         .unwrap_err();
     assert!(
