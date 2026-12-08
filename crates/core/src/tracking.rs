@@ -14,8 +14,10 @@ use crate::track::{ArtistRef, Track, TrackId};
 #[cfg(test)]
 mod tests;
 
-/// A calendar day (proleptic Gregorian, no time zone).
+/// A calendar day (proleptic Gregorian, no time zone). It crosses the
+/// protocol as `"YYYY-MM-DD"`, the form the state block writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
 pub struct Date {
     year: i32,
     month: u8,
@@ -84,6 +86,20 @@ impl Date {
             month,
             day: self.day.min(days_in_month(year, month)),
         }
+    }
+}
+
+impl From<Date> for String {
+    fn from(date: Date) -> Self {
+        date.to_string()
+    }
+}
+
+impl TryFrom<String> for Date {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        Date::parse(&text).ok_or_else(|| format!("not a YYYY-MM-DD date: {text}"))
     }
 }
 

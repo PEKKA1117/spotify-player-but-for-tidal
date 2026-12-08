@@ -247,3 +247,10 @@ Proposed by this draft and accepted as proposed by the user on 2026-12-08:
 - Looking up artists other than favorites and tracked ones in the Tracked artists popup (*Track in playlist…* from any artist's page covers them)
 - Sorting by release date (#62's columns)
 - Videos
+
+## Implementation notes (choices made where the spec was silent, 2026-12-08)
+
+- **Reading the block**: the user's text is the description before the last notice line, less the line break that ends it and at most one blank separator line (a `\r` before either is dropped too); the rest of it is kept as written, so `render`'s output reads back exactly. Blank lines after the block are ignored, so a description ending in a line break is not broken. Spaces and `\r` at the end of a block line are trimmed. The line after the notice must be `since:` and the `artist:` lines follow it; any other order is broken. `since:` must be `never` or a real calendar day (`2026-02-30` is broken). An `artist:` line needs a numeric ID; its name may be empty and is trimmed
+- **Writing the block**: with no user's text the description is the block alone, otherwise the user's text, a blank line and the block. A name's line breaks become spaces. The artist limit is checked first (`TooLong::Artists`), then the characters (`TooLong::Characters`) of the whole description as written, user's text and notice included
+- **Dates**: `Date::parse` is strict `YYYY-MM-DD` and refuses days that do not exist; `Date::parse_tidal` reads the date part of `releaseDate` and `streamStartDate` as written, ignoring the time and offset. The fetched date is the player's UTC day (`Date::from_unix_secs`), computed in `tidal-player-api`, since core has no clock. A `Date` crosses the protocol as the string `"YYYY-MM-DD"`
+- **Candidates**: `candidates` takes the new releases of every tracked artist and list in any order. A track ID or ISRC seen in two releases keeps the earlier release, then the lower track ID; the same track twice in one release is one row. Releases of the same day keep the order they were fetched in
