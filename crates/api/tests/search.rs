@@ -108,7 +108,7 @@ impl Setup {
         request: LibraryRequest,
         page_size: u32,
     ) -> Result<LibraryResponse, LibraryError> {
-        self.client.request(request, page_size, &[]).await
+        self.client.request(request, page_size, &[], 3).await
     }
 
     /// Every request received, in order.
@@ -212,6 +212,7 @@ fn king_for_a_day() -> Track {
         album: collide_ref(),
         duration: Some(Duration::from_secs(236)),
         streamable: true,
+        isrc: Some("US5261216602".into()),
     }
 }
 
@@ -224,6 +225,7 @@ fn hell_above() -> Track {
         album: collide_ref(),
         duration: Some(Duration::from_secs(224)),
         streamable: true,
+        isrc: Some("US5261216602".into()),
     }
 }
 
@@ -508,7 +510,7 @@ async fn errors_unchanged(request: LibraryRequest) {
         "{request:?}"
     );
     let error = unreachable_client()
-        .request(request.clone(), SIZE, &[])
+        .request(request.clone(), SIZE, &[], 3)
         .await
         .unwrap_err();
     assert!(

@@ -406,6 +406,7 @@ TUI 繪製與執行階段（`tidal-player`）：
 - 排序（spotify-player 的 `s t`：[0031](0031-sort.md)）與篩選清單（頁面中的 `/`）、說明彈出視窗（`?`）、可設定的按鍵與頁面比例（0008）
 - 跳到播放中曲目所在的清單（spotify-player 的 `g c`）、「currently playing context」頁面（`g space`）
 - 音樂庫的一次性 `playback` 指令（例如 `playback load --favorites`）
+- 追蹤藝人並提供其新發行曲目的播放清單（[0032](0032-artist-tracking.md)）
 
 <a id="implementation-notes-choices-made-where-the-spec-was-silent-2026-10-07"></a>
 ## 實作備註（規格沒有說明之處所做的選擇，2026-10-07）

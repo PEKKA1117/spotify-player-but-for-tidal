@@ -49,6 +49,7 @@ fn track(id: u64, title: &str, artist_name: &str, album: &str) -> Track {
         }),
         duration: Some(Duration::from_secs(100)),
         streamable: true,
+        isrc: None,
     }
 }
 

@@ -31,6 +31,7 @@ fn track(id: u64) -> Track {
         }),
         duration: Some(LEN),
         streamable: true,
+        isrc: None,
     }
 }
 

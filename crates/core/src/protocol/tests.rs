@@ -35,6 +35,7 @@ fn track(id: u64) -> Track {
         }),
         duration: Some(Duration::from_secs(212)),
         streamable: true,
+        isrc: None,
     }
 }
 
@@ -572,6 +573,7 @@ fn all_events() -> Vec<Event> {
                     album: None,
                     duration: None,
                     streamable: false,
+                    isrc: None,
                     ..track(2)
                 },
                 suggested: true,

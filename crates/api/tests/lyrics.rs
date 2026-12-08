@@ -81,7 +81,9 @@ async fn ac3_lyrics() {
         .expect(1)
         .mount(&server)
         .await;
-    let got = client_at(&server.uri()).request(ask(7001), 20, &[]).await;
+    let got = client_at(&server.uri())
+        .request(ask(7001), 20, &[], 3)
+        .await;
     assert_eq!(
         got,
         lyrics(
@@ -155,7 +157,7 @@ async fn ac3_lyrics() {
             .respond_with(json_body(status, body))
             .mount(&server)
             .await;
-        let got = client_at(&server.uri()).request(ask(id), 20, &[]).await;
+        let got = client_at(&server.uri()).request(ask(id), 20, &[], 3).await;
         assert_eq!(got, lyrics(id, want), "{name}");
     }
 
@@ -167,7 +169,7 @@ async fn ac3_lyrics() {
         .mount(&server)
         .await;
     let error = client_at(&server.uri())
-        .request(ask(7008), 20, &[])
+        .request(ask(7008), 20, &[], 3)
         .await
         .unwrap_err();
     assert_eq!(error.to_string(), "malformed lyrics response from Tidal");
@@ -183,7 +185,7 @@ async fn ac3_lyrics() {
             .mount(&server)
             .await;
         let error = client_at(&server.uri())
-            .request(ask(7001), 20, &[])
+            .request(ask(7001), 20, &[], 3)
             .await
             .unwrap_err();
         assert_eq!(error.to_string(), message, "{status}");
@@ -204,7 +206,7 @@ async fn ac3_lyrics() {
         .mount(&server)
         .await;
     let error = client_at(&server.uri())
-        .request(ask(7001), 20, &[])
+        .request(ask(7001), 20, &[], 3)
         .await
         .unwrap_err();
     assert_eq!(error, LibraryError::Auth(AuthError::LoginRequired));
@@ -215,7 +217,7 @@ async fn ac3_lyrics() {
         .unwrap()
         .port();
     let error = client_at(&format!("http://127.0.0.1:{port}"))
-        .request(ask(7001), 20, &[])
+        .request(ask(7001), 20, &[], 3)
         .await
         .unwrap_err();
     assert!(error.to_string().starts_with("Could not reach Tidal: "));

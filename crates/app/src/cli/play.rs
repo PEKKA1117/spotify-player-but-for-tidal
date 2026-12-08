@@ -353,6 +353,7 @@ pub async fn play_tracks(
         album: None,
         duration: None,
         streamable: true,
+        isrc: None,
     };
     if let [Item::Track(id)] = items
         && !options.has_new_flag()

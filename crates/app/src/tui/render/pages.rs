@@ -14,6 +14,7 @@ use ratatui::{
 };
 use tidal_player_core::library::{AlbumKind, MixSummary, TopHit};
 use tidal_player_core::log::LogLevel;
+use tidal_player_core::ui::tracking;
 use tidal_player_core::ui::{
     COLLECTED_TRACKS, Header, HelpSection, Hints, LibraryLayout, Load, LyricsContent, LyricsView,
     NEW_PLAYLIST, PLAYLIST_NAME, Page, PageKind, Popup, ROLE_CATEGORIES, Row, Search, SearchFocus,
@@ -112,9 +113,8 @@ pub(super) fn render_page(state: &State, frame: &mut Frame, area: Rect) {
     // as a second, dim title row when the page is tall enough.
     let subtitle = match &page.header {
         Some(Header::Mix(MixSummary { subtitle, .. })) => subtitle.clone(),
-        Some(Header::Playlist { playlist, .. }) => playlist
-            .description
-            .as_ref()
+        // An own tracking playlist's block is not shown (spec 0032).
+        Some(Header::Playlist { playlist, .. }) => tracking::shown_description(playlist)
             .map(|text| text.lines().collect::<Vec<_>>().join(" ")),
         _ => None,
     };
@@ -886,6 +886,7 @@ fn window_lines(
     let count = window.len();
     let number = window.total.map_or(count, |t| t as usize).max(count);
     let columns = Columns::new(width, number);
+    let dated_columns = Columns::dated(width, number);
     let credits_columns =
         (width >= ROLES_WIDE).then(|| Columns::new(width.saturating_sub(2 + ROLES_COLUMN), number));
     let mut rows: Vec<Line<'static>> = (0..count)
@@ -913,7 +914,13 @@ fn window_lines(
                 }
             }
             let text = match row {
-                Row::Track(track) => columns.track_row(i, track, "  ", None),
+                Row::Track(track) => match window.index(i).and_then(|r| window.rows.released(r)) {
+                    // Spec 0032: the release date stands for the duration.
+                    Some(date) => {
+                        dated_columns.track_row_with(i, track, "  ", None, &date.to_string())
+                    }
+                    None => columns.track_row(i, track, "  ", None),
+                },
                 Row::Credit(credit) => {
                     let roles = credit
                         .roles
@@ -939,11 +946,14 @@ fn window_lines(
                     );
                     // A mixed section's kind column stands where the
                     // heart's room would: a row of `width` without it.
+                    // Spec 0032: `↻ ` marks a tracking playlist of the library.
+                    let tracks = window.kind == WindowKind::Playlists
+                        && tracking::of_playlist(playlist).is_some();
                     if kinds {
-                        let row = playlist_row(playlist, width + 2, hearts);
+                        let row = playlist_row(playlist, width + 2, hearts, tracks);
                         row.strip_prefix("  ").map(str::to_owned).unwrap_or(row)
                     } else {
-                        playlist_row(playlist, width, hearts)
+                        playlist_row(playlist, width, hearts, tracks)
                     }
                 }
                 // Drawn as a playlist of the user's own, no heart (spec
@@ -959,6 +969,7 @@ fn window_lines(
                         public: false,
                     },
                     width,
+                    false,
                     false,
                 ),
                 Row::Artist(artist) => fit(&artist.name, width),
@@ -1020,6 +1031,9 @@ const NO_MARKER: &str = "  ";
 const MARKER_WIDTH: usize = 2;
 /// The marker column is dropped below this window width.
 const MARKER_MIN_WIDTH: usize = 10;
+
+/// The mark before a tracking playlist's title (spec 0032).
+const TRACKING_MARK: &str = "↻ ";
 
 /// The heart before a favorite (followed) playlist.
 const HEART: &str = "♥";
@@ -1088,9 +1102,12 @@ fn playlist_row(
     playlist: &tidal_player_core::library::PlaylistSummary,
     width: usize,
     hearts: bool,
+    tracking: bool,
 ) -> String {
     let prefix = if hearts && !playlist.own {
         "♥ "
+    } else if tracking {
+        TRACKING_MARK
     } else {
         "  "
     };
@@ -1180,7 +1197,9 @@ pub(super) fn render_popup(state: &State, frame: &mut Frame, page: Option<Rect>,
             menu(frame, look, page, title, &labels, *cursor, None);
         }
         Popup::AddToPlaylist {
-            playlists, cursor, ..
+            playlists,
+            cursor,
+            tracks,
         } => {
             let mut labels = vec![NEW_PLAYLIST.to_owned()];
             labels.extend(popup.own_playlists().iter().map(|p| p.title.clone()));
@@ -1193,7 +1212,7 @@ pub(super) fn render_popup(state: &State, frame: &mut Frame, page: Option<Rect>,
                 frame,
                 look,
                 page,
-                "Add to playlist",
+                &tracks.picker_title(),
                 &labels,
                 *cursor,
                 status,
@@ -1240,6 +1259,35 @@ pub(super) fn render_popup(state: &State, frame: &mut Frame, page: Option<Rect>,
                 .map(|(category, on)| format!("[{}] {category:?}", if *on { 'x' } else { ' ' }))
                 .collect();
             menu(frame, look, page, "Roles", &labels, *cursor, None);
+        }
+        // Spec 0032: `[x] name`, the tracked artists first.
+        Popup::TrackedArtists(picker) => {
+            let labels: Vec<String> = picker
+                .visible()
+                .iter()
+                .map(|a| {
+                    format!(
+                        "[{}] {}",
+                        if picker.is_checked(a) { 'x' } else { ' ' },
+                        a.name
+                    )
+                })
+                .collect();
+            let mut title = format!("Tracked artists in {}", picker.title());
+            if picker.typing || !picker.filter.is_empty() {
+                title += &format!(" · /{}", picker.filter);
+            }
+            let status = picker.status().map(|(text, failed)| {
+                (
+                    text,
+                    if failed {
+                        Modifier::empty()
+                    } else {
+                        Modifier::DIM
+                    },
+                )
+            });
+            menu(frame, look, page, &title, &labels, picker.cursor, status);
         }
         Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } => {}
     }

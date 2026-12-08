@@ -62,6 +62,8 @@ pub struct AppConfig {
     pub release_paused: Option<Option<Duration>>,
     pub page_size: Option<u32>,
     pub search_page_size: Option<u32>,
+    /// Spec 0032 AC13.
+    pub tracking_first_months: Option<u32>,
     pub hide_versions: Option<Vec<String>>,
     /// Spec 0024 "Hiding pages".
     pub hide_browse_pages: Option<Vec<String>>,
@@ -300,6 +302,9 @@ pub fn parse_app_toml(path: &Path, text: &str) -> Result<AppConfig, ConfigError>
             "page_size" => config.page_size = Some(int_in(path, key, value, 1, 10_000)? as u32),
             "search_page_size" => {
                 config.search_page_size = Some(int_in(path, key, value, 1, 1000)? as u32);
+            }
+            "tracking_first_months" => {
+                config.tracking_first_months = Some(int_in(path, key, value, 1, 120)? as u32);
             }
             "hide_versions" => config.hide_versions = Some(words(path, key, value)?),
             "hide_browse_pages" => config.hide_browse_pages = Some(words(path, key, value)?),

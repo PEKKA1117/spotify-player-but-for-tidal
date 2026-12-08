@@ -10,6 +10,7 @@ pub mod player;
 pub mod protocol;
 pub mod quality;
 pub mod track;
+pub mod tracking;
 pub mod ui;
 
 pub use item::{Item, ItemError};

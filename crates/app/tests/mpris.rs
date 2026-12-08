@@ -547,6 +547,7 @@ fn track(id: u64, cover: Option<&str>) -> Track {
         }),
         duration: Some(Duration::from_secs(296)),
         streamable: true,
+        isrc: None,
     }
 }
 

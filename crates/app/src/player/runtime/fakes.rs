@@ -307,6 +307,7 @@ impl Library for FakeLibrary {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
+        _first_months: u32,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
             let name = label(&request);
@@ -339,7 +340,12 @@ impl Jobs for FakeJobs {
                 Some(library) => tokio::runtime::Builder::new_current_thread()
                     .build()
                     .expect("a test runtime")
-                    .block_on(library.request(request, page_size, settings.hidden_words)),
+                    .block_on(library.request(
+                        request,
+                        page_size,
+                        settings.hidden_words,
+                        settings.first_months,
+                    )),
                 None => Err("library not available".to_owned()),
             };
             let _ = results.send(RuntimeInput::LibraryDone {
@@ -407,6 +413,7 @@ pub fn track(id: u64, duration: Option<u64>) -> Track {
         }),
         duration: duration.map(Duration::from_secs),
         streamable: true,
+        isrc: None,
     }
 }
 

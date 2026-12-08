@@ -213,6 +213,9 @@ pub(crate) struct TrackDto {
     artists: Vec<ArtistDto>,
     artist: Option<ArtistDto>,
     album: Option<AlbumDto>,
+    /// Absent on some tracks (spec 0032: the update's de-duplication).
+    #[serde(default)]
+    isrc: Option<String>,
     /// `STEREO`, `DOLBY_ATMOS`: read by the artist's *All tracks* (spec
     /// 0006 AC6).
     #[serde(default, rename = "audioModes")]
@@ -238,6 +241,7 @@ impl From<TrackDto> for Track {
             }),
             duration: dto.duration.map(Duration::from_secs),
             streamable: dto.allow_streaming && dto.stream_ready,
+            isrc: dto.isrc,
         }
     }
 }

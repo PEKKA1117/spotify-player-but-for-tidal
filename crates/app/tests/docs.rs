@@ -621,3 +621,77 @@ fn ac11_sort_documented() {
         );
     }
 }
+
+/// 0032 AC16: `docs/tui.md` has "Artist-tracking playlists" with the
+/// actions (and its zh-TW copy the anchor), `docs/config.md` and its copy
+/// have `tracking_first_months` and `ConfirmUpdate`, the examples list them,
+/// both READMEs link the section, and 0006's and 0022's "Out of scope" point
+/// to 0032.
+#[test]
+fn ac16_tracking_documented() {
+    let tui = doc("tui.md");
+    assert!(
+        tui.contains("## Artist-tracking playlists"),
+        "docs/tui.md: Artist-tracking playlists section"
+    );
+    for needed in [
+        "Track artists…",
+        "Edit tracked artists…",
+        "Update contents",
+        "Stop tracking",
+        "Track in playlist…",
+        "New tracks for",
+        "`u`",
+        "[tidal-player]",
+        "`↻ `",
+    ] {
+        assert!(tui.contains(needed), "docs/tui.md: {needed}");
+    }
+    let zh = doc("zh-TW/tui.md");
+    assert!(
+        zh.contains("<a id=\"artist-tracking-playlists\"></a>"),
+        "docs/zh-TW/tui.md: the artist-tracking-playlists anchor"
+    );
+    for name in ["config.md", "zh-TW/config.md"] {
+        let config = doc(name);
+        assert!(
+            !rows(&config, "tracking_first_months").is_empty(),
+            "docs/{name}: no table row for tracking_first_months"
+        );
+        assert!(
+            config.contains("TIDAL_PLAYER_TRACKING_FIRST_MONTHS"),
+            "docs/{name}: the variable"
+        );
+        assert!(
+            rows(&config, "ConfirmUpdate")
+                .iter()
+                .any(|row| row.contains("`u`")),
+            "docs/{name}: no ConfirmUpdate row with `u`"
+        );
+    }
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let keymap = std::fs::read_to_string(examples.join("keymap.toml")).expect("keymap.toml");
+    assert!(
+        keymap.contains("command = \"ConfirmUpdate\""),
+        "examples/keymap.toml: ConfirmUpdate"
+    );
+    let app = std::fs::read_to_string(examples.join("app.toml")).expect("app.toml");
+    assert!(
+        app.contains("tracking_first_months"),
+        "examples/app.toml: tracking_first_months"
+    );
+    for readme in ["../README.md", "../README.zh-TW.md"] {
+        assert!(
+            doc(readme).contains("#artist-tracking-playlists"),
+            "{readme}: link to artist-tracking playlists"
+        );
+    }
+    for spec in ["specs/0006-library.md", "specs/0022-playlist-editing.md"] {
+        let text = doc(spec);
+        let out = &text[text.find("## Out of scope").expect("Out of scope")..];
+        assert!(
+            out.contains("0032"),
+            "docs/{spec}: Out of scope points to 0032"
+        );
+    }
+}

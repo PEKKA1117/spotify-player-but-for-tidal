@@ -90,6 +90,7 @@ fn track(id: u64) -> Track {
         }),
         duration: Some(Duration::from_secs(200)),
         streamable: true,
+        isrc: None,
     }
 }
 

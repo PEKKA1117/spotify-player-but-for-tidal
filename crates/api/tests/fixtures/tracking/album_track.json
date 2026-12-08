@@ -1,0 +1,39 @@
+{
+  "id": 8001,
+  "title": "Track One",
+  "duration": 200,
+  "allowStreaming": true,
+  "streamReady": true,
+  "streamStartDate": "2026-11-20T00:00:00.000+0000",
+  "trackNumber": 1,
+  "volumeNumber": 1,
+  "version": null,
+  "popularity": 12,
+  "isrc": "XXXX26000001",
+  "explicit": false,
+  "audioQuality": "LOSSLESS",
+  "audioModes": [
+    "STEREO"
+  ],
+  "artist": {
+    "id": 3001,
+    "name": "Artist A",
+    "type": "MAIN",
+    "picture": null
+  },
+  "artists": [
+    {
+      "id": 3001,
+      "name": "Artist A",
+      "type": "MAIN",
+      "picture": null
+    }
+  ],
+  "album": {
+    "id": 9001,
+    "title": "Release One",
+    "cover": "00000000-0000-4000-8000-000000000002",
+    "vibrantColor": "#ecd369",
+    "videoCover": null
+  }
+}

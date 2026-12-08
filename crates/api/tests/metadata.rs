@@ -148,6 +148,7 @@ fn track_one() -> Track {
         }),
         duration: Some(Duration::from_secs(291)),
         streamable: true,
+        isrc: Some("XXXX11000001".into()),
     }
 }
 

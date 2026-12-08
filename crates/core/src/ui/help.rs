@@ -412,6 +412,8 @@ fn in_window(state: &State, at: Where, command: UiCommand) -> bool {
             | C::ShowActionsOnSelectedItem
             | C::Search => true,
             C::RoleFilter => kind == WindowKind::AllTracks,
+            // Spec 0032: listed in every window, dim off the page.
+            C::ConfirmUpdate => true,
             C::CreatePlaylist => state.page().kind == PageKind::Library,
             C::MovePlaylistItemUp | C::MovePlaylistItemDown => {
                 kind == WindowKind::PlaylistTracks && state.page().own_playlist().is_some()
@@ -459,6 +461,8 @@ fn popup_acts(popup: &Popup, command: UiCommand) -> bool {
         | Popup::SelectionActions { .. } => {
             matches!(command, UiCommand::ChooseSelected | UiCommand::ClosePopup)
         }
+        // Its keys are the fixed rows; the filter's is the keymap's.
+        Popup::TrackedArtists(_) => command == UiCommand::Search,
         Popup::Confirm { .. } => command == UiCommand::ClosePopup,
         Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } => false,
     }
@@ -473,6 +477,7 @@ fn popup_has_list(popup: &Popup) -> bool {
             | Popup::Devices { .. }
             | Popup::Themes { .. }
             | Popup::SelectionActions { .. }
+            | Popup::TrackedArtists(_)
     )
 }
 
@@ -495,6 +500,7 @@ fn popup_title(popup: &Popup) -> &'static str {
         Popup::Devices { .. } => "Popup · Devices",
         Popup::Themes { .. } => "Popup · Themes",
         Popup::SelectionActions { .. } => "Popup · Selection",
+        Popup::TrackedArtists(_) => "Popup · Tracked artists",
     }
 }
 
@@ -521,6 +527,7 @@ fn window_title(at: Where) -> String {
             WindowKind::MixTracks => "Mix".into(),
             WindowKind::RadioTracks | WindowKind::ArtistRadioTracks => "Radio".into(),
             WindowKind::BrowseSection => "Browse".into(),
+            WindowKind::NewTracks => "New tracks".into(),
         },
         Where::Typing(kind) => window_title(kind.map_or(Where::Queue, Where::Window)),
         Where::Lyrics => "Lyrics".into(),
@@ -577,6 +584,11 @@ fn popup_fixed_rows(popup: &Popup) -> Vec<HelpRow> {
     }
     let rows: &[(&str, &str)] = match popup {
         Popup::Roles { .. } => &[("space", "check / uncheck")],
+        Popup::TrackedArtists(_) => &[
+            ("space", "check / uncheck"),
+            ("enter", "save"),
+            ("esc", "cancel"),
+        ],
         Popup::Confirm { .. } => &[("y", "yes"), ("n", "no")],
         Popup::NewPlaylist { .. } => &[("enter", "create the playlist"), ("esc", "cancel")],
         Popup::EditPlaylist { .. } => &[("enter", "save"), ("esc", "cancel")],
@@ -730,6 +742,7 @@ fn text(at: Where, command: UiCommand) -> String {
         C::CreatePlaylist => owned("new playlist"),
         C::MovePlaylistItemUp => owned("move the track up"),
         C::MovePlaylistItemDown => owned("move the track down"),
+        C::ConfirmUpdate => owned("add the tracks to the playlist"),
         C::Search => owned("filter the rows"),
         C::ResumePause => owned("play / pause"),
         C::NextTrack => owned("next track"),
@@ -844,6 +857,8 @@ fn dim(state: &State, at: Where, command: UiCommand) -> bool {
         | C::MovePlaylistItemUp
         | C::MovePlaylistItemDown => offline || no_selection(state, at),
         C::ShowActionsOnSelectedItem => no_selection(state, at),
+        // Spec 0032: it acts on a *New tracks* page only.
+        C::ConfirmUpdate => !matches!(state.page().kind, PageKind::NewTracks(_)) || offline,
         // Spec 0020: `s c` does nothing in motion mode, `s a` and `d s`
         // with nothing selected, `s a` on mixes.
         C::SelectCurrent => {

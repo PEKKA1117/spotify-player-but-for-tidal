@@ -53,6 +53,7 @@ Flat keys, every one optional.
 | `page_size` | integer 1–10 000 | `100` | `TIDAL_PLAYER_PAGE_SIZE` | player, TUI |
 | `search_page_size` | integer 1–1000 | `20` | `TIDAL_PLAYER_SEARCH_PAGE_SIZE` | player, TUI |
 | `hide_versions` | array of strings (`[]` hides nothing) | the sixteen words of [Settings](playback.md#settings) | `TIDAL_PLAYER_HIDE_VERSIONS` | player |
+| `tracking_first_months` | integer 1–120 (months) | `3` | `TIDAL_PLAYER_TRACKING_FIRST_MONTHS` | player |
 | `hide_browse_pages` | array of strings (`[]` hides nothing) | `["videos", "tidal_magazine"]` | `TIDAL_PLAYER_HIDE_BROWSE_PAGES` (comma-separated; empty hides nothing) | TUI |
 | `player_event_hook_command` | a table: `command`, and optional `args` (see [below](#running-a-command-on-player-events)) | none | | player |
 | `enable_notify` | `true`, `false` | `true` | `TIDAL_PLAYER_ENABLE_NOTIFY` (`on`, `off`) | player |
@@ -356,6 +357,7 @@ Some keys are **fixed**, not in the keymap: text inputs (the `o`/`O` prompt, the
 | `CreatePlaylist` | `N` | the library | a new playlist |
 | `MovePlaylistItemUp` | `C-k` | your own playlist's page | move the track up |
 | `MovePlaylistItemDown` | `C-j` | your own playlist's page | move the track down |
+| `ConfirmUpdate` | `u` | a *New tracks* page | add the tracks to the playlist ([Artist-tracking playlists](tui.md#artist-tracking-playlists)) |
 | `Queue` | `z` | everywhere | the queue page |
 | `LibraryPage` | `g l` | everywhere | the library |
 | `LikedTrackPage` | `g y` | everywhere | Collected Tracks |

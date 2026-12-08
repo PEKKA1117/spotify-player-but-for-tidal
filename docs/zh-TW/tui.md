@@ -559,8 +559,8 @@ Collected Tracks 頁面（`g y`，或在釘選列上按 `Enter`）像其他曲�
 | 頁面上的曲目 | *Go to album*、*Go to artist: <name>*（每位藝人一項）、*Go to radio*、*Add to queue*、*Play next*、*Add to Collected Tracks*、*Remove from Collected Tracks*、*Add to playlist…*，在你自己的播放清單頁面上還有 *Remove from this playlist*，最後是 *Copy link* |
 | 佇列中的項目，或正在播放的曲目 | *Go to album*、*Go to artist: …*、*Go to radio*、*Play next*（正在播放的曲目沒有此項）、*Remove from queue*、*Add to Collected Tracks*、*Remove from Collected Tracks*、*Add to playlist…*、*Copy link* |
 | 專輯 | *Open*、*Go to artist: …*、*Add to queue*、*Play next*、*Add to collection*、*Remove from collection*、*Add to playlist…*、*Copy link* |
-| 播放清單 | *Open*、*Add to queue*、*Play next*、*Add to collection*、*Remove from collection*（你自己的播放清單沒有這兩項）、*Delete playlist*（僅限你自己的）、*Copy link* |
-| 藝人 | *Open*、*Go to radio*、*Add to collection*、*Remove from collection*、*Copy link* |
+| 播放清單 | *Open*、*Add to queue*、*Play next*、*Add to collection*、*Remove from collection*（你自己的播放清單沒有這兩項）、你自己的播放清單另有[編輯](#editing-your-playlists)與[追蹤](#artist-tracking-playlists)動作及 *Delete playlist*、*Copy link* |
+| 藝人 | *Open*、*Go to radio*、*Track in playlist…*（[追蹤](#artist-tracking-playlists)）、*Add to collection*、*Remove from collection*、*Copy link* |
 | Mix | *Open*、*Copy link* |
 | 音樂庫 Playlists 中釘選的 *Collected Tracks* 列 | *Open*、*Add to queue*、*Play next*、*Add to playlist…*（後三項會先載入所有收藏的曲目） |
 
@@ -584,7 +584,7 @@ Collected Tracks 頁面（`g y`，或在釘選列上按 `Enter`）像其他曲�
 音樂庫中你自己的播放清單，動作選單會多出：
 
 - **Rename…** 會詢問 `Playlist name: ` 並帶入目前的名稱；`Enter` 儲存，`Esc` 取消。名稱為空或沒有變更時不會有任何改動
-- **Edit description…** 會詢問 `Description: ` 並帶入目前的描述；`Enter` 儲存，內容為空就清除描述，`Esc` 取消。提示只有一行，所以修改內容時換行會變成空格
+- **Edit description…** 會詢問 `Description: ` 並帶入目前的描述；`Enter` 儲存，內容為空就清除描述，`Esc` 取消。提示只有一行，所以修改內容時換行會變成空格。在[追蹤藝人](#artist-tracking-playlists)的播放清單上，它只編輯使用者的文字，並保留其下的狀態區塊
 - **Make public** 或 **Make private** 會立即變更
 
 Tidal 不會比對這三項在其他地方的變更：以最後儲存的為準。
@@ -624,6 +624,49 @@ Tidal 不會比對這三項在其他地方的變更：以最後儲存的為準�
 - 從動作選單、從 [`[[actions]]` 綁定](config.md#actions)（`DeleteFromLiked`、`DeleteFromPlaylist`、`RemoveFromQueue`）以及從 `d d` 執行時，詢問都相同
 - 單獨按 `d` 沒有作用；啟用[按鍵提示](#key-hints)時，在佇列頁面按住 `d` 超過等待時間，會顯示 `d …` 提示框，列出 `d  remove from the list`
 - 在 `app.toml` 中設定 `confirm_removals = false`（或 `TIDAL_PLAYER_CONFIRM_REMOVALS=off`）會讓這三個動作立即執行；*Delete playlist* 與 *add again?* 的詢問仍會出現。這不會改變按鍵：`RemoveSelectedItem` 仍是 `d d`。連上播放器的 TUI 使用自己的設定；見 [`app.toml`](config.md#apptoml)
+
+<a id="artist-tracking-playlists"></a>
+## 追蹤藝人的播放清單
+
+你自己的播放清單可以**追蹤藝人**：之後 *Update contents* 會找出這些藝人自上次更新以來發行的曲目，讓你挑選要加入哪些。不會自動加入任何東西。
+
+<a id="starting-and-changing"></a>
+### 開始與變更
+
+- **Track artists…**（在尚未追蹤藝人的你自己的播放清單的動作選單中）開啟 **Tracked artists** 彈出視窗：先列出該播放清單已追蹤的藝人（已勾選），再列出你收藏的藝人（未勾選）。`space` 勾選或取消勾選，`/` 篩選，`Enter` 儲存（`Tracking 3 artists in <title>`），`Esc` 不儲存直接關閉
+- **Edit tracked artists…**（在已追蹤藝人的播放清單上）開啟同一個彈出視窗。若儲存時沒有勾選任何藝人，就等於 *Stop tracking*
+- **Track in playlist…**（在藝人的列或頁面的動作選單中）開啟標題為 `Track <artist> in` 的播放清單選擇器：尚未追蹤藝人的播放清單會開始追蹤這位藝人，已追蹤的則會把這位藝人加進去（`Tracking <artist> in <title>`，或 `<title> already tracks <artist>`）。*New playlist…* 會建立一個以藝人命名且追蹤該藝人的播放清單
+- **Stop tracking** 會詢問 `Stop tracking artists in <title>? Its update date is forgotten. (y/n)`（設定 `confirm_removals = false` 時不會詢問，見[確認移除](#confirming-removals)）；播放清單會保留它的曲目與你的描述
+
+一個播放清單最多追蹤 50 位藝人，而它的整個描述（你的文字加上下方的區塊）最多 4000 個字元：變更超過任一上限時會告知（`Too many artists to track in <title> (at most 50)`、`The description of <title> would be too long`），且不會送出任何內容。只有你自己的播放清單可以追蹤藝人；已追蹤（follow）的播放清單與 *Collected Tracks* 不行。
+
+<a id="where-it-is-kept"></a>
+### 存放位置
+
+被追蹤的藝人存放在該播放清單在 Tidal 上的描述裡，所以每個裝置與 Tidal 自己的應用程式看到的都一樣：在你的文字下方，有一個以 `[tidal-player]` 行開頭的區塊：
+
+```
+Songs I like from these artists.
+
+[tidal-player] New tracks by the artists below are added by tidal-player. Edit them there, not here.
+since: 2026-12-08
+artist: 5003258 TryHardNinja
+artist: 9320271 Nico Collins
+```
+
+`since:` 是你最後一次確認更新的日期（第一次更新前為 `never`）。播放器只顯示你的文字：在音樂庫的 Playlists 視窗中，該播放清單的列以 `↻ ` 開頭，其頁面標題以 `tracking <names>` 結尾（超過三位時為 `tracking 7 artists`）。如果狀態區塊被手動改到無法讀取（日期錯誤、出現不認得的行），這不算錯誤：該播放清單只是不再追蹤藝人，整個描述會當作文字顯示。
+
+<a id="updating"></a>
+### 更新
+
+**Update contents**（在已追蹤藝人的播放清單上）會顯示 `Looking for new tracks for <title>…` 並在背景持續進行；其他按鍵仍可使用。播放器會查看每位被追蹤藝人自 `since:` 以來（第一次則是最近的 [`tracking_first_months`](config.md#apptoml) 個月，預設 3 個月）發行的專輯、EP 與單曲，以及該藝人*客串*的發行項目。它保留藝人掛名（主要或客串）的曲目，剔除被 [`hide_versions`](config.md#apptoml) 隱藏的版本、播放清單已有的曲目（包含同一錄音的其他發行版本）以及重複的曲目，並把剩下的以最新發行的在前，顯示在 **New tracks** 頁面：
+
+- 標題為 `New tracks for <title> · <N> tracks · since <date>`，每列附上發行日期
+- 和其他清單一樣：可播放、加入佇列、開啟動作選單、[篩選](#filtering-a-list)、[排序](#sorting-a-list)與[選取](#selecting-rows)
+- **`u`**（`ConfirmUpdate`）把選取的曲目依顯示順序加入播放清單；沒有選取任何曲目時，會針對顯示的列詢問 `Add all <N> tracks to <title>? (y/n)`。接著 `since:` 移到查詢曲目的那一天，訊息顯示 `Added <N> tracks to <title>`，頁面關閉。你沒有挑選的曲目不會再次出現
+- 離開頁面不會加入任何東西，也不會移動 `since:`：下次更新會再次提供同樣的曲目
+
+沒有新曲目時會顯示 `No new tracks for <title> since <date>`，且不開啟頁面。無法載入的藝人會被點名（`Could not load <names>`），其餘藝人仍會提供。
 
 <a id="adding-tracks"></a>
 ## 加入曲目

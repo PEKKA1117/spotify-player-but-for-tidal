@@ -47,6 +47,7 @@ fn track(id: u64) -> Track {
         }),
         duration: Some(Duration::from_secs(100)),
         streamable: true,
+        isrc: None,
     }
 }
 
@@ -349,7 +350,7 @@ fn ac1_key_syntax() {
 // --- AC2 ---------------------------------------------------------------------
 
 /// The table of spec 0008 "Commands and their default keys", in order.
-const DEFAULTS: [(&[&str], &str); 65] = [
+const DEFAULTS: [(&[&str], &str); 66] = [
     (&["space"], "ResumePause"),
     (&["n"], "NextTrack"),
     (&["p"], "PreviousTrack"),
@@ -403,6 +404,7 @@ const DEFAULTS: [(&[&str], &str); 65] = [
     (&["N"], "CreatePlaylist"),
     (&["C-k"], "MovePlaylistItemUp"),
     (&["C-j"], "MovePlaylistItemDown"),
+    (&["u"], "ConfirmUpdate"),
     (&["z"], "Queue"),
     (&["g l"], "LibraryPage"),
     (&["g y"], "LikedTrackPage"),
@@ -885,6 +887,22 @@ fn acting(command: UiCommand) -> State {
         // Spec 0022: the library, and a row with a neighbour on that side.
         C::CreatePlaylist => library(0, 0),
         C::MovePlaylistItemDown => playlist_page(true),
+        // Spec 0032: a *New tracks* page with a row, which `u` asks about.
+        C::ConfirmUpdate => {
+            let mut state = queue();
+            let mut page = Page::new(PageKind::NewTracks("p1".into()));
+            page.header = Some(super::super::Header::NewTracks {
+                title: "Mine".into(),
+                since: crate::tracking::Date::parse("2026-11-01").unwrap(),
+                fetched: crate::tracking::Date::parse("2026-12-08").unwrap(),
+            });
+            page.windows[0].fill_candidates(vec![crate::library::Candidate {
+                track: track(1),
+                released: crate::tracking::Date::parse("2026-11-28").unwrap(),
+            }]);
+            state.history.push(page);
+            state
+        }
         C::MovePlaylistItemUp => {
             let mut state = playlist_page(true);
             press(&mut state, &[Key::Char('j')]);
@@ -2251,4 +2269,41 @@ fn ac8_sort_bindings() {
         Some(Binding::Command(C::SortTrackByArtists))
     );
     assert_eq!(built.notice(), None);
+}
+
+// --- spec 0032 ---------------------------------------------------------------
+
+/// Spec 0032 AC14: `ConfirmUpdate` is a command, bound to `u` by default
+/// and to nothing else; it is not a spotify-player name, and can be
+/// rebound or unbound; elsewhere than on a *New tracks* page it does
+/// nothing.
+#[test]
+fn ac14_confirm_update_binding() {
+    use UiCommand as C;
+    let confirm = Some(Binding::Command(C::ConfirmUpdate));
+    let defaults = Keymap::default();
+    assert_eq!(bound(&defaults, "u"), confirm);
+    let sequences = super::defaults()
+        .into_iter()
+        .filter(|(_, binding)| Some(*binding) == confirm)
+        .count();
+    assert_eq!(sequences, 1, "bound to nothing else");
+    assert!(super::COMMANDS.contains(&C::ConfirmUpdate));
+    assert_eq!(C::ConfirmUpdate.name(), "ConfirmUpdate");
+    assert!(defaults.unsupported().is_empty());
+    assert!(!UNSUPPORTED_COMMANDS.contains(&"ConfirmUpdate"));
+
+    // Rebound: the new key is the command, `u` is not.
+    let built = keymap(
+        vec![entry("u", "None"), entry("M-u", "ConfirmUpdate")],
+        vec![],
+    );
+    assert_eq!(built.unsupported(), Vec::<String>::new());
+    assert_eq!(bound(&built, "u"), None);
+    assert_eq!(bound(&built, "M-u"), confirm);
+
+    // On the queue `u` does nothing.
+    let mut state = queue();
+    assert_eq!(press(&mut state, &typed("u")), vec![]);
+    assert!(state.popup.is_none());
 }

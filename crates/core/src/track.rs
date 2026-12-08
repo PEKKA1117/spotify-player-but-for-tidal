@@ -33,6 +33,10 @@ pub struct Track {
     /// `allowStreaming && streamReady`: a track that is not streamable is
     /// queued and shown, but skipped without a stream request.
     pub streamable: bool,
+    /// Tidal's ISRC, when the metadata has one (spec 0032: the same
+    /// recording on a single and its album is one track).
+    #[serde(default)]
+    pub isrc: Option<String>,
 }
 
 impl Track {

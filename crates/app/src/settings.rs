@@ -175,6 +175,9 @@ impl Default for Steps {
 pub const PAGE_SIZE_VAR: &str = "TIDAL_PLAYER_PAGE_SIZE";
 /// Items per page of a search's lists (spec 0007), 1 to 1000.
 pub const SEARCH_PAGE_SIZE_VAR: &str = "TIDAL_PLAYER_SEARCH_PAGE_SIZE";
+/// How many months back an artist-tracking playlist's first update looks
+/// (spec 0032), 1 to 120.
+pub const TRACKING_FIRST_MONTHS_VAR: &str = "TIDAL_PLAYER_TRACKING_FIRST_MONTHS";
 /// Comma-separated words hiding alternate versions from an artist's *All
 /// tracks* (spec 0006); empty hides nothing.
 pub const HIDE_VERSIONS_VAR: &str = "TIDAL_PLAYER_HIDE_VERSIONS";
@@ -343,6 +346,9 @@ fn resolve_with(
     if let Some(value) = get(SEARCH_PAGE_SIZE_VAR) {
         settings.library.search_page_size = int_in(&value, SEARCH_PAGE_SIZE_VAR, 1, 1000)? as u32;
     }
+    if let Some(value) = get(TRACKING_FIRST_MONTHS_VAR) {
+        settings.library.first_months = int_in(&value, TRACKING_FIRST_MONTHS_VAR, 1, 120)? as u32;
+    }
     // Unlike the others, an empty value is a choice: hide nothing.
     if let Some(value) = env(HIDE_VERSIONS_VAR) {
         settings.library.hidden_words = value
@@ -500,6 +506,9 @@ fn apply_file(settings: &mut PlayerSettings, file: &AppConfig) {
     }
     if let Some(size) = file.search_page_size {
         settings.library.search_page_size = size;
+    }
+    if let Some(months) = file.tracking_first_months {
+        settings.library.first_months = months;
     }
     if let Some(words) = &file.hide_versions {
         settings.library.hidden_words = words.clone();

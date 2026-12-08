@@ -287,6 +287,11 @@ key_sequence = "C-k"
 command = "MovePlaylistItemDown"
 key_sequence = "C-j"
 
+# ConfirmUpdate: adds the tracks to the playlist (a New tracks page)
+[[keymaps]]
+command = "ConfirmUpdate"
+key_sequence = "u"
+
 # Queue: the queue page (everywhere)
 [[keymaps]]
 command = "Queue"
