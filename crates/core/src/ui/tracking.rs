@@ -113,9 +113,10 @@ impl Pending {
 /// no block, and one with a broken block (spec 0032 "Tracking state in the
 /// description").
 pub fn of_playlist(playlist: &PlaylistSummary) -> Option<Tracking> {
-    // Red stub: nothing is tracking.
-    let _ = playlist;
-    None
+    if !playlist.own {
+        return None;
+    }
+    parse(playlist.description.as_deref().unwrap_or_default()).1
 }
 
 /// The description under the page's title (spec 0032 "Marks"): an own
@@ -148,10 +149,6 @@ pub fn title_part(playlist: &PlaylistSummary) -> Option<String> {
 /// The tracking actions of an own playlist's row (spec 0032 "Actions"), for
 /// after *Make public* and before *Delete playlist*.
 pub fn playlist_actions(playlist: &PlaylistSummary) -> Vec<MenuAction> {
-    // Red stub: the actions are missing.
-    if playlist.own {
-        return Vec::new();
-    }
     let this = TrackedPlaylist::of(playlist);
     match of_playlist(playlist) {
         Some(_) => vec![
@@ -165,9 +162,7 @@ pub fn playlist_actions(playlist: &PlaylistSummary) -> Vec<MenuAction> {
 
 /// *Track in playlist…*, for after an artist's *Go to radio*.
 pub fn artist_actions(artist: &ArtistRef) -> Vec<MenuAction> {
-    // Red stub: the action is missing.
-    let _ = artist;
-    Vec::new()
+    vec![MenuAction::TrackInPlaylist(artist.clone())]
 }
 
 /// Runs one of the tracking actions of the popup (closed by the caller);
@@ -685,12 +680,6 @@ fn new_tracks_page(uuid: &str, title: &str, updates: Updates) -> Page {
 /// `u` (`ConfirmUpdate`): on a *New tracks* page, adds the selected tracks
 /// at once, or asks before adding every row shown; nothing elsewhere.
 pub(super) fn confirm(state: &mut State) -> Vec<Effect> {
-    // Red stub: `u` does nothing.
-    if state.history.is_empty() {
-        return Vec::new();
-    }
-    #[allow(unreachable_code)]
-    return Vec::new();
     let page = state.page();
     let (PageKind::NewTracks(uuid), Some(Header::NewTracks { title, fetched, .. })) =
         (&page.kind, &page.header)

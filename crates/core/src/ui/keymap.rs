@@ -1142,6 +1142,7 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
         (vec![one(Char('N'))], C::CreatePlaylist),
         (vec![one(Ctrl('k'))], C::MovePlaylistItemUp),
         (vec![one(Ctrl('j'))], C::MovePlaylistItemDown),
+        (vec![one(Char('u'))], C::ConfirmUpdate),
         (vec![one(Char('z'))], C::Queue),
         (vec![g('l')], C::LibraryPage),
         (vec![g('y')], C::LikedTrackPage),

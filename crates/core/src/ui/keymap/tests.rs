@@ -350,7 +350,7 @@ fn ac1_key_syntax() {
 // --- AC2 ---------------------------------------------------------------------
 
 /// The table of spec 0008 "Commands and their default keys", in order.
-const DEFAULTS: [(&[&str], &str); 65] = [
+const DEFAULTS: [(&[&str], &str); 66] = [
     (&["space"], "ResumePause"),
     (&["n"], "NextTrack"),
     (&["p"], "PreviousTrack"),
@@ -404,6 +404,7 @@ const DEFAULTS: [(&[&str], &str); 65] = [
     (&["N"], "CreatePlaylist"),
     (&["C-k"], "MovePlaylistItemUp"),
     (&["C-j"], "MovePlaylistItemDown"),
+    (&["u"], "ConfirmUpdate"),
     (&["z"], "Queue"),
     (&["g l"], "LibraryPage"),
     (&["g y"], "LikedTrackPage"),
@@ -886,6 +887,22 @@ fn acting(command: UiCommand) -> State {
         // Spec 0022: the library, and a row with a neighbour on that side.
         C::CreatePlaylist => library(0, 0),
         C::MovePlaylistItemDown => playlist_page(true),
+        // Spec 0032: a *New tracks* page with a row, which `u` asks about.
+        C::ConfirmUpdate => {
+            let mut state = queue();
+            let mut page = Page::new(PageKind::NewTracks("p1".into()));
+            page.header = Some(super::super::Header::NewTracks {
+                title: "Mine".into(),
+                since: crate::tracking::Date::parse("2026-11-01").unwrap(),
+                fetched: crate::tracking::Date::parse("2026-12-08").unwrap(),
+            });
+            page.windows[0].fill_candidates(vec![crate::library::Candidate {
+                track: track(1),
+                released: crate::tracking::Date::parse("2026-11-28").unwrap(),
+            }]);
+            state.history.push(page);
+            state
+        }
         C::MovePlaylistItemUp => {
             let mut state = playlist_page(true);
             press(&mut state, &[Key::Char('j')]);

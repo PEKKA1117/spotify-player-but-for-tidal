@@ -284,8 +284,7 @@ impl Rows {
     /// 0032); `None` for any other row.
     pub fn released(&self, index: usize) -> Option<Date> {
         match self {
-            // Red stub: no release dates.
-            Self::Candidates(_) => None,
+            Self::Candidates(v) => Some(v.get(index)?.released),
             _ => None,
         }
     }

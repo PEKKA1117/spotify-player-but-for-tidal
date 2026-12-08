@@ -413,7 +413,7 @@ fn in_window(state: &State, at: Where, command: UiCommand) -> bool {
             | C::Search => true,
             C::RoleFilter => kind == WindowKind::AllTracks,
             // Spec 0032: listed in every window, dim off the page.
-            C::ConfirmUpdate => false,
+            C::ConfirmUpdate => true,
             C::CreatePlaylist => state.page().kind == PageKind::Library,
             C::MovePlaylistItemUp | C::MovePlaylistItemDown => {
                 kind == WindowKind::PlaylistTracks && state.page().own_playlist().is_some()

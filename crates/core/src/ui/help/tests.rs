@@ -334,8 +334,8 @@ fn page_sections(window: (&'static str, Vec<&'static str>), focus: bool, tabs: b
 fn ac7_help_sections() {
     // Spec 0012: `Search` (`/`) filters every window and the queue; on
     // *Top hit* it does nothing, so it is not listed there.
-    let browse = [ROWS.to_vec(), vec!["Search"]].concat();
-    let browse_rm = [ROWS_RM.to_vec(), vec!["Search"]].concat();
+    let browse = [ROWS.to_vec(), vec!["ConfirmUpdate", "Search"]].concat();
+    let browse_rm = [ROWS_RM.to_vec(), vec!["ConfirmUpdate", "Search"]].concat();
     let search_rows = browse.clone();
     let top_hit_rows = ROWS.to_vec();
     let mut cases: Vec<(String, State, Expected)> = vec![
@@ -374,7 +374,12 @@ fn ac7_help_sections() {
                     "Playlist",
                     [
                         ROWS_RM.to_vec(),
-                        vec!["MovePlaylistItemUp", "MovePlaylistItemDown", "Search"],
+                        vec![
+                            "MovePlaylistItemUp",
+                            "MovePlaylistItemDown",
+                            "ConfirmUpdate",
+                            "Search",
+                        ],
                     ]
                     .concat(),
                 ),
@@ -399,7 +404,11 @@ fn ac7_help_sections() {
             page_sections(
                 (
                     title,
-                    [ROWS_RM.to_vec(), vec!["CreatePlaylist", "Search"]].concat(),
+                    [
+                        ROWS_RM.to_vec(),
+                        vec!["CreatePlaylist", "ConfirmUpdate", "Search"],
+                    ]
+                    .concat(),
                 ),
                 true,
                 false,
@@ -416,7 +425,7 @@ fn ac7_help_sections() {
         if window == 3 {
             rows.push("RoleFilter");
         }
-        rows.push("Search");
+        rows.extend(["ConfirmUpdate", "Search"]);
         cases.push((
             title.into(),
             focused(PageKind::Artist(20), window),

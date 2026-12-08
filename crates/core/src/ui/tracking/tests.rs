@@ -1127,7 +1127,7 @@ fn ac12_marks_and_description() {
     // The mark: own and tracking only.
     let marked = |p: &PlaylistSummary| super::of_playlist(p).is_some();
     assert_eq!(
-        [&tracking, &plain, &followed, &broken].map(|p| marked(p)),
+        [&tracking, &plain, &followed, &broken].map(marked),
         [true, false, false, false]
     );
 
