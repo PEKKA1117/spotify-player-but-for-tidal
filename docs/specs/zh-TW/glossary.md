@@ -127,6 +127,21 @@
 | stable sort | 穩定排序 |
 | added date (of a track) | 加入日期 |
 | collation | 排序規則 |
+| track / tracked (an artist, 0032) | 追蹤／被追蹤 |
+| state block / notice line (0032) | 狀態區塊／提示行 |
+| baseline (`since:`) | 基準日 |
+| the user's text (of a description) | 使用者的文字 |
+| broken (block) | 損壞 |
+| range (of release dates, not a UI window) | 時間範圍 |
+| fetched date | 取得日期 |
+| candidate (track) | 候選曲目 |
+| de-duplication | 去重 |
+| checklist / check / uncheck | 核取清單／勾選／取消勾選 |
+| featured on | 客串 |
+| release (an album, EP or single) | 發行項目 |
+| throwaway playlist | 臨時播放清單 |
+| probe (script) | 探測 |
+| rate limited | 遭到速率限制 |
 
 ## 臺式用法（不要用左欄）
 
