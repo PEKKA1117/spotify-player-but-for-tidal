@@ -138,6 +138,8 @@
 | de-duplication | 去重 |
 | checklist / check / uncheck | 核取清單／勾選／取消勾選 |
 | featured on | 客串 |
+| appears on (releases the artist is featured on) | 客串的發行項目 |
+| last update date | 更新日期 |
 | release (an album, EP or single) | 發行項目 |
 | throwaway playlist | 臨時播放清單 |
 | probe (script) | 探測 |

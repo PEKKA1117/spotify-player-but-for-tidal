@@ -533,8 +533,8 @@ What the log holds, by group (the text after the message is `name=value` fields)
 | A track on a page | *Go to album*, *Go to artist: <name>* (one per artist), *Go to radio*, *Add to queue*, *Play next*, *Add to Collected Tracks*, *Remove from Collected Tracks*, *Add to playlist…*, and on a page of your own playlist *Remove from this playlist*, *Copy link* |
 | A queue entry, or the playing track | *Go to album*, *Go to artist: …*, *Go to radio*, *Play next* (not for the playing track), *Remove from queue*, *Add to Collected Tracks*, *Remove from Collected Tracks*, *Add to playlist…*, *Copy link* |
 | An album | *Open*, *Go to artist: …*, *Add to queue*, *Play next*, *Add to collection*, *Remove from collection*, *Add to playlist…*, *Copy link* |
-| A playlist | *Open*, *Add to queue*, *Play next*, *Add to collection*, *Remove from collection* (not your own playlists), *Delete playlist* (your own only), *Copy link* |
-| An artist | *Open*, *Go to radio*, *Add to collection*, *Remove from collection*, *Copy link* |
+| A playlist | *Open*, *Add to queue*, *Play next*, *Add to collection*, *Remove from collection* (not your own playlists), on your own playlists the [editing](#editing-your-playlists) and [tracking](#artist-tracking-playlists) actions and *Delete playlist*, *Copy link* |
+| An artist | *Open*, *Go to radio*, *Track in playlist…* ([tracking](#artist-tracking-playlists)), *Add to collection*, *Remove from collection*, *Copy link* |
 | A mix | *Open*, *Copy link* |
 | The pinned *Collected Tracks* row of the library's Playlists | *Open*, *Add to queue*, *Play next*, *Add to playlist…* (the last three load every collected track first) |
 
@@ -556,7 +556,7 @@ The result shows in the playback window's message row: `Added to Collected Track
 The actions popup of one of your own playlists in the library adds:
 
 - **Rename…** asks `Playlist name: ` holding the current name; `Enter` saves, `Esc` cancels. An empty or unchanged name changes nothing
-- **Edit description…** asks `Description: ` holding the current description; `Enter` saves, and an empty text clears it, `Esc` cancels. The prompt is one line, so line breaks become spaces if you change the text
+- **Edit description…** asks `Description: ` holding the current description; `Enter` saves, and an empty text clears it, `Esc` cancels. The prompt is one line, so line breaks become spaces if you change the text. On a playlist that [tracks artists](#artist-tracking-playlists) it edits your text only and keeps the tracking block below it
 - **Make public** or **Make private** changes it at once
 
 Tidal does not check these three against changes made elsewhere: the last one saved wins.
@@ -595,6 +595,45 @@ A public playlist says `public` in the page's title, and a description shows on 
 - It asks the same from the actions popup, from an [`[[actions]]` binding](config.md#actions) (`DeleteFromLiked`, `DeleteFromPlaylist`, `RemoveFromQueue`) and from `d d`
 - `d` alone does nothing; with [key hints](#key-hints) a `d` held for the delay shows the box `d …` with `d  remove from the list` where `d d` acts
 - `confirm_removals = false` in `app.toml` (or `TIDAL_PLAYER_CONFIRM_REMOVALS=off`) makes the three act at once; *Delete playlist* and the *add again?* question still ask. It does not change the keys: `RemoveSelectedItem` stays on `d d`. An attached TUI uses its own setting; see [`app.toml`](config.md#apptoml)
+
+## Artist-tracking playlists
+
+One of your own playlists can **track artists**: *Update contents* then finds the tracks those artists released since the last update, and lets you pick which to add. Nothing is added on its own.
+
+### Starting and changing
+
+- **Track artists…** (actions popup of a playlist of yours that does not track artists) opens the **Tracked artists** popup: the playlist's tracked artists, checked, then your favorite artists, unchecked. `space` checks or unchecks, `/` filters, `Enter` saves (`Tracking 3 artists in <title>`), `Esc` closes without saving
+- **Edit tracked artists…** (on a playlist that tracks artists) opens the same popup. Saving with nothing checked is *Stop tracking*
+- **Track in playlist…** (actions popup of an artist's row or page) opens the playlist picker titled `Track <artist> in`: a playlist that does not track artists starts tracking this one, one that does gets it added (`Tracking <artist> in <title>`, or `<title> already tracks <artist>`). *New playlist…* creates a playlist named after the artist that tracks it
+- **Stop tracking** asks `Stop tracking artists in <title>? Its update date is forgotten. (y/n)` (not with `confirm_removals = false`, see [Confirming removals](#confirming-removals)); the playlist keeps its tracks and your description
+
+A playlist tracks at most 50 artists, and its whole description (yours and the block below) is at most 4000 characters: a change past either says so (`Too many artists to track in <title> (at most 50)`, `The description of <title> would be too long`) and sends nothing. Only your own playlists can track artists; a followed playlist and *Collected Tracks* cannot.
+
+### Where it is kept
+
+The tracked artists live in the playlist's description on Tidal, so every device and Tidal's own apps see the same: below your text, a block that starts with a `[tidal-player]` line:
+
+```
+Songs I like from these artists.
+
+[tidal-player] New tracks by the artists below are added by tidal-player. Edit them there, not here.
+since: 2026-12-08
+artist: 5003258 TryHardNinja
+artist: 9320271 Nico Collins
+```
+
+`since:` is the day of the last update you confirmed (`never` before the first). The player shows your text only: in the library's Playlists window the playlist's row starts with `↻ `, and its page title ends with `tracking <names>` (`tracking 7 artists` past three). A block edited by hand so that it no longer reads (a bad date, a line it does not know) is not an error: the playlist simply no longer tracks artists, and its whole description shows as text.
+
+### Updating
+
+**Update contents** (on a playlist that tracks artists) says `Looking for new tracks for <title>…` and keeps working in the background; other keys still work. The player looks at each tracked artist's albums, EPs and singles, and the releases the artist *appears on*, released since `since:` (or, the first time, in the last [`tracking_first_months`](config.md#apptoml) months, 3 by default). It keeps the tracks the artist is credited on (main or featured), drops versions hidden by [`hide_versions`](config.md#apptoml), tracks the playlist already has (also as another release of the same recording) and repeats, and shows what is left, newest release first, on a **New tracks** page:
+
+- titled `New tracks for <title> · <N> tracks · since <date>`, each row with its release date
+- a list like any other: play, queue, the actions popup, [filter](#filtering-a-list), [sort](#sorting-a-list) and [select](#selecting-rows)
+- **`u`** (`ConfirmUpdate`) adds the selected tracks, in the order shown, to the playlist; with nothing selected it asks `Add all <N> tracks to <title>? (y/n)` for the rows shown. Then `since:` moves to the day the tracks were looked up, the message says `Added <N> tracks to <title>`, and the page closes. Tracks you did not pick are not offered again
+- leaving the page adds nothing and moves nothing: the next update offers the same tracks again
+
+With nothing new it says `No new tracks for <title> since <date>` and opens no page. An artist that cannot be loaded is named (`Could not load <names>`) and the others are still offered.
 
 ## Adding tracks
 

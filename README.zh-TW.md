@@ -20,6 +20,7 @@ Linux 上的 [Tidal](https://tidal.com) 終端機播放器，以 [spotify-player
 - **連結**：從曲目、專輯、藝人、播放清單或 mix 的動作選單複製它的 Tidal 連結（*Copy link*），並用 `g p` 開啟在別處複製的連結：會開啟它的頁面，曲目則加入佇列。在 Wayland 上使用 `wl-clipboard`，在 X11 上使用 `xclip` 或 `xsel`，透過 SSH 時使用終端機自己的剪貼簿（OSC 52）。[連結與剪貼簿](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#links-and-the-clipboard)
 - **瀏覽**：`g b` 開啟 Tidal 精選的內容，以分頁呈現，用 `[` 與 `]` 切換：個人首頁、編輯精選、曲風、心情與年代，各自通往專輯、播放清單、藝人、mix 與曲目的頁面，開啟與播放方式和其他頁面相同。`hide_browse_pages` 可隱藏沒有內容可顯示的頁面。[瀏覽](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#browse)
 - **歌詞**：按 `l` 顯示正在播放曲目的歌詞；同步歌詞會隨演唱跟隨並高亮目前這一行，也可用清單按鍵手動捲動。[歌詞](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#lyrics)
+- **追蹤藝人的播放清單**：讓你的其中一個播放清單追蹤藝人，*Update contents* 會找出他們自上次更新以來的發行（專輯、單曲與客串的發行項目），顯示在一個頁面供你挑選，並用 `u` 加入你選的曲目。被追蹤的藝人存放在播放清單的描述裡，所以每個裝置都看得到。[追蹤藝人的播放清單](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#artist-tracking-playlists)
 - **選取多列**：標記清單或佇列中的多列（`s c`、`s 5 j`，或按 `s m` 後移動游標），再一起播放、加入佇列、加入收藏或移除（`s a`、`d s`）。[選取多列](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#selecting-rows)
 - **完整的佇列**：隨機播放、重複播放，佇列播完時以 Tidal 的推薦自動播放，再次啟動時還原上次的工作階段（佇列、位置、模式與音量）
 - **記錄**：每個播放器都會在其狀態目錄寫入 `tidal-player.log`，`g o` 在一個會跟隨最新行的頁面顯示播放器（與 TUI 自己）的記錄行，可用 `/` 篩選、用 `e` 匯出；`app.toml` 的 `log_level` 設定保留的量。[記錄](https://github.com/PEKKA1117/spotify-player-but-for-tidal/wiki/TUI-zh-TW#logs)

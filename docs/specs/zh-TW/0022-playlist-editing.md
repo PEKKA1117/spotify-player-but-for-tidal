@@ -224,3 +224,4 @@ Late night · 39 tracks · 2:41:07 · public
 - 從播放清單自己的頁面編輯：那裡的動作屬於列，而 spotify-player 的 `ShowActionsOnCurrentContext` 仍然略過
 - 編輯播放清單圖片、協作者
 - 排序清單（#52）：到時候，排序過的視窗會像篩選過的一樣拒絕移動
+- 同時保存播放清單所追蹤藝人的描述（[0032](0032-artist-tracking.md)）：此時 *Edit description…* 只編輯使用者的文字

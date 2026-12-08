@@ -56,6 +56,7 @@ cp examples/app.toml examples/keymap.toml examples/theme.toml ~/.config/tidal-pl
 | `page_size` | 整數 1–10 000 | `100` | `TIDAL_PLAYER_PAGE_SIZE` | 播放器、TUI |
 | `search_page_size` | 整數 1–1000 | `20` | `TIDAL_PLAYER_SEARCH_PAGE_SIZE` | 播放器、TUI |
 | `hide_versions` | 字串陣列（`[]` 表示不隱藏任何東西） | [設定](playback.md#settings)中列出的十六個詞 | `TIDAL_PLAYER_HIDE_VERSIONS` | 播放器 |
+| `tracking_first_months` | 整數 1–120（月） | `3` | `TIDAL_PLAYER_TRACKING_FIRST_MONTHS` | 播放器 |
 | `hide_browse_pages` | 字串陣列（`[]` 表示不隱藏任何東西） | `["videos", "tidal_magazine"]` | `TIDAL_PLAYER_HIDE_BROWSE_PAGES`（以逗號分隔；空值表示不隱藏任何東西） | TUI |
 | `player_event_hook_command` | 一個表格：`command`，以及選用的 `args`（見[下方](#running-a-command-on-player-events)） | 無 | | player |
 | `enable_notify` | `true`、`false` | `true` | `TIDAL_PLAYER_ENABLE_NOTIFY`（`on`、`off`） | player |
@@ -369,6 +370,7 @@ target = "PlayingTrack"       # or "SelectedItem" (the default)
 | `CreatePlaylist` | `N` | 音樂庫 | 新增播放清單 |
 | `MovePlaylistItemUp` | `C-k` | 你自己的播放清單頁 | 將曲目上移 |
 | `MovePlaylistItemDown` | `C-j` | 你自己的播放清單頁 | 將曲目下移 |
+| `ConfirmUpdate` | `u` | *New tracks* 頁 | 把曲目加入播放清單（[追蹤藝人的播放清單](tui.md#artist-tracking-playlists)） |
 | `Queue` | `z` | 所有地方 | the queue page（佇列頁面） |
 | `LibraryPage` | `g l` | 所有地方 | the library（音樂庫） |
 | `LikedTrackPage` | `g y` | 所有地方 | Collected Tracks |

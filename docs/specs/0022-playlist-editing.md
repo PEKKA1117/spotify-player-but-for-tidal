@@ -206,3 +206,4 @@ Checked in the hands-on run (2026-11-05, a private playlist of a track, a video 
 - Editing from a playlist's own page: actions there belong to the row, and spotify-player's `ShowActionsOnCurrentContext` stays skipped
 - Editing the playlist image, collaborators
 - Sorting a list (#52): when it comes, a sorted window refuses moves as a filtered one does
+- A description that also keeps a playlist's tracked artists ([0032](0032-artist-tracking.md)): *Edit description…* then edits the user's text only

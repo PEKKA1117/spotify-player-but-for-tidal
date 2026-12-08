@@ -382,6 +382,7 @@ Verified from tidalt's code and history (2026-10-07): the list under "What tidal
 - Sorting (spotify-player's `s t`: [0031](0031-sort.md)) and filtering lists (`/` in a page), the help popup (`?`), configurable keys and page percentages (0008)
 - Jumping to the playing track in its list (spotify-player's `g c`), the "currently playing context" page (`g space`)
 - One-shot `playback` commands for the library (e.g. `playback load --favorites`)
+- Playlists that track artists and offer their new releases ([0032](0032-artist-tracking.md))
 
 ## Implementation notes (choices made where the spec was silent, 2026-10-07)
 
