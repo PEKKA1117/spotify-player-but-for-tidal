@@ -1863,3 +1863,87 @@ fn ac9_sort_in_help() {
         assert!(!elsewhere, "{name}");
     }
 }
+
+// --- spec 0032 ---------------------------------------------------------------
+
+/// Spec 0032 AC14: `u` is in the keys help of a list window as `add the
+/// tracks to the playlist`, dim off the *New tracks* page; the *Tracked
+/// artists* popup's help rows are `space`, `enter` and `esc`.
+#[test]
+fn ac14_tracking_in_help() {
+    let row = |state: &State| {
+        help(state)
+            .into_iter()
+            .flat_map(|s| s.rows)
+            .find(|r| r.command == "ConfirmUpdate")
+            .map(|r| (r.keys, r.text, r.dim))
+    };
+    let on_new_tracks = tracks_on(PageKind::NewTracks("p1".into()), 0);
+    assert_eq!(
+        row(&on_new_tracks),
+        Some(("u".into(), "add the tracks to the playlist".into(), false))
+    );
+    for other in [
+        tracks_on(PageKind::Playlist("p1".into()), 0),
+        tracks_on(PageKind::FavoriteTracks, 0),
+    ] {
+        assert_eq!(
+            row(&other),
+            Some(("u".into(), "add the tracks to the playlist".into(), true))
+        );
+    }
+    // Not on the queue.
+    assert_eq!(row(&with_queue()), None);
+
+    // The popup: opened as *Edit tracked artists…* opens it.
+    let tracking = PlaylistSummary {
+        uuid: "p1".into(),
+        title: "Mine".into(),
+        tracks: None,
+        duration: None,
+        own: true,
+        description: crate::tracking::render(
+            "",
+            &crate::tracking::Tracking {
+                since: None,
+                artists: vec![ArtistRef {
+                    id: 1,
+                    name: "Ann".into(),
+                }],
+            },
+        )
+        .ok(),
+        public: false,
+    };
+    let actions = super::super::popup::playlist_actions(&tracking);
+    let cursor = actions
+        .iter()
+        .position(|a| a.label() == "Edit tracked artists…")
+        .unwrap();
+    let mut state = with_queue();
+    state.popup = Some(Popup::Actions {
+        title: "Mine".into(),
+        actions,
+        cursor,
+    });
+    update(&mut state, Action::Key(Key::Enter));
+    assert!(matches!(state.popup, Some(Popup::TrackedArtists(_))));
+    let rows: Vec<(String, String)> = help(&state)
+        .into_iter()
+        .find(|s| s.title == "Popup · Tracked artists")
+        .expect("a section for the popup")
+        .rows
+        .into_iter()
+        .map(|r| (r.keys, r.text))
+        .collect();
+    for wanted in [
+        ("space", "check / uncheck"),
+        ("enter", "save"),
+        ("esc", "cancel"),
+    ] {
+        assert!(
+            rows.contains(&(wanted.0.to_owned(), wanted.1.to_owned())),
+            "{wanted:?} in {rows:?}"
+        );
+    }
+}

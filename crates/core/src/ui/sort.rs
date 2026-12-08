@@ -179,6 +179,7 @@ pub fn track_window(kind: WindowKind) -> bool {
             | WindowKind::MixTracks
             | WindowKind::RadioTracks
             | WindowKind::ArtistRadioTracks
+            | WindowKind::NewTracks
     )
 }
 

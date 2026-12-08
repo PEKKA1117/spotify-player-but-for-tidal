@@ -7,9 +7,11 @@ use crate::item::{Item, Link};
 use crate::library::{AlbumSummary, FavoriteKind, MixSummary, PlaylistSummary};
 use crate::protocol::{DeviceEntry, InsertAt};
 use crate::track::{ArtistRef, EntryId, Track};
+use crate::tracking::Tracking;
 
 use super::page::{PageKind, Rows, Window};
 use super::select::{Held, Origin};
+use super::tracking::{self, NewTracksAdd, TrackedPicker, TrackedPlaylist};
 
 /// The first row of *Add to playlist…*.
 pub const NEW_PLAYLIST: &str = "New playlist…";
@@ -30,6 +32,19 @@ pub enum TrackSource {
     /// The favorite tracks (the pinned *Collected Tracks* row, spec 0028),
     /// fetched whole first.
     Collected,
+    /// *Track in playlist…* (spec 0032): the picker is for tracking this
+    /// artist in the playlist chosen, and no track is added.
+    Tracking(ArtistRef),
+}
+
+impl TrackSource {
+    /// The picker's title (spec 0032: `Track <artist> in`).
+    pub fn picker_title(&self) -> String {
+        match self {
+            Self::Tracking(artist) => format!("Track {} in", artist.name),
+            _ => "Add to playlist".to_owned(),
+        }
+    }
 }
 
 /// What [`Popup::EditPlaylist`] edits.
@@ -93,6 +108,16 @@ pub enum MenuAction {
     },
     /// *Copy link* (spec 0030): the row's Tidal link.
     CopyLink(Link),
+    /// *Track artists…* (spec 0032): an own playlist that is not tracking.
+    TrackArtists(TrackedPlaylist),
+    /// *Update contents* (spec 0032).
+    UpdateContents(TrackedPlaylist),
+    /// *Edit tracked artists…* (spec 0032).
+    EditTracked(TrackedPlaylist),
+    /// *Stop tracking* (spec 0032): asks first.
+    StopTracking(TrackedPlaylist),
+    /// *Track in playlist…* (spec 0032): opens the playlist picker.
+    TrackInPlaylist(ArtistRef),
 }
 
 impl MenuAction {
@@ -118,6 +143,11 @@ impl MenuAction {
             Self::SetPublic { public: true, .. } => "Make public".into(),
             Self::SetPublic { public: false, .. } => "Make private".into(),
             Self::CopyLink(_) => "Copy link".into(),
+            Self::TrackArtists(_) => "Track artists…".into(),
+            Self::UpdateContents(_) => "Update contents".into(),
+            Self::EditTracked(_) => "Edit tracked artists…".into(),
+            Self::StopTracking(_) => "Stop tracking".into(),
+            Self::TrackInPlaylist(_) => "Track in playlist…".into(),
         }
     }
 }
@@ -149,6 +179,17 @@ pub enum Confirmed {
     /// Remove a window's or the queue's selection (spec 0020 "Removing
     /// the selection").
     RemoveSelection(SelectionRemoval),
+    /// Stop tracking (spec 0032): writes `user_text` alone as the
+    /// description.
+    StopTracking {
+        uuid: String,
+        title: String,
+        user_text: String,
+    },
+    /// Add all the rows of a *New tracks* page (spec 0032).
+    AddNew(NewTracksAdd),
+    /// The same, although a track is in a loaded copy of the playlist.
+    AddNewAgain(NewTracksAdd),
 }
 
 /// What `d s` asks about (spec 0020): one [`Removal`] per list the rows
@@ -352,6 +393,9 @@ pub enum Popup {
         field: PlaylistField,
         original: String,
         text: String,
+        /// The state block of a tracking playlist's description, kept
+        /// after the text saved (spec 0032).
+        block: Option<Tracking>,
     },
     /// A `y/n` question; `scroll` is the first line of its target list
     /// shown ([`target_lines`], spec 0020).
@@ -377,6 +421,8 @@ pub enum Popup {
         cursor: usize,
         origin: Origin,
     },
+    /// The tracked artists of a playlist, as a checklist (spec 0032).
+    TrackedArtists(Box<TrackedPicker>),
 }
 
 /// One row of [`Popup::SelectionActions`] (spec 0020 "The selection
@@ -609,6 +655,7 @@ pub fn playlist_actions(playlist: &PlaylistSummary) -> Vec<MenuAction> {
             title,
             public: !playlist.public,
         });
+        actions.extend(tracking::playlist_actions(playlist));
         actions.push(MenuAction::DeletePlaylist {
             uuid: playlist.uuid.clone(),
             title: playlist.title.clone(),
@@ -626,6 +673,7 @@ pub fn artist_actions(artist: &ArtistRef) -> Vec<MenuAction> {
         MenuAction::Open(PageKind::Artist(artist.id)),
         MenuAction::GoToRadio(PageKind::ArtistRadio(artist.id)),
     ];
+    actions.extend(tracking::artist_actions(artist));
     actions.extend(favorites(FavoriteKind::Artist, artist.id.to_string()));
     actions.push(MenuAction::CopyLink(Link::Artist(artist.id)));
     actions

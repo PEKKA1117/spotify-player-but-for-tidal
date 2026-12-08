@@ -54,6 +54,7 @@ pub mod search;
 pub mod select;
 pub mod sort;
 pub mod theme;
+pub mod tracking;
 
 use std::time::Duration;
 
@@ -279,6 +280,8 @@ pub struct State {
     /// The library page's sort (spec 0031 decision 6): it lasts for the
     /// run, so `g l` opens the library sorted as it was left.
     pub library_sort: Option<Sort>,
+    /// What is on its way for the artist-tracking playlists (spec 0032).
+    pub tracking: tracking::Pending,
 }
 
 impl Default for State {
@@ -318,6 +321,7 @@ impl Default for State {
             theme: 0,
             logs: logs::LogStore::default(),
             library_sort: None,
+            tracking: tracking::Pending::default(),
         }
     }
 }

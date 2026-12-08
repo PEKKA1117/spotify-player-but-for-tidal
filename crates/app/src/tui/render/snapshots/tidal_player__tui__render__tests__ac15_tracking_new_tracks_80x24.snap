@@ -1,0 +1,28 @@
+---
+source: crates/app/src/tui/render/tests.rs
+expression: text
+---
+┌tidal-player──────────────────────────────────────────────────────────────────┐
+│▶ Hell Above · Pierce The Veil                     shuffle  repeat: queue  80%│
+│  Collide With The Sky                                                        │
+│  LOSSLESS FLAC 16-bit 44.1 kHz → hw:1,0 · not bit-perfect: volume below 100% │
+│  ━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────────────────  1:23 / 3:32│
+│New tracks for Running · 3 tracks · since 2026-11-01                          │
+│┌Tracks (3 · 2 selected)─────────────────────────────────────────────────────┐│
+││+   1  Pulse Of The Maries    Pierce The Veil  Misadventures      2026-11-28││
+││    2  Emergency Contact      Pierce The Veil  Misadventures      2026-11-20││
+││+   3  Gold Dust On My Ches…  Pierce The Veil  Misadventures      2026-11-05││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+││                                                                            ││
+│└────────────────────────────────────────────────────────────────────────────┘│
+└──────────────────────────────────────────────────────────────────────────────┘

@@ -2253,3 +2253,40 @@ fn ac8_sort_bindings() {
     );
     assert_eq!(built.notice(), None);
 }
+
+// --- spec 0032 ---------------------------------------------------------------
+
+/// Spec 0032 AC14: `ConfirmUpdate` is a command, bound to `u` by default
+/// and to nothing else; it is not a spotify-player name, and can be
+/// rebound or unbound; elsewhere than on a *New tracks* page it does
+/// nothing.
+#[test]
+fn ac14_confirm_update_binding() {
+    use UiCommand as C;
+    let confirm = Some(Binding::Command(C::ConfirmUpdate));
+    let defaults = Keymap::default();
+    assert_eq!(bound(&defaults, "u"), confirm);
+    let sequences = super::defaults()
+        .into_iter()
+        .filter(|(_, binding)| Some(*binding) == confirm)
+        .count();
+    assert_eq!(sequences, 1, "bound to nothing else");
+    assert!(super::COMMANDS.contains(&C::ConfirmUpdate));
+    assert_eq!(C::ConfirmUpdate.name(), "ConfirmUpdate");
+    assert!(defaults.unsupported().is_empty());
+    assert!(!UNSUPPORTED_COMMANDS.contains(&"ConfirmUpdate"));
+
+    // Rebound: the new key is the command, `u` is not.
+    let built = keymap(
+        vec![entry("u", "None"), entry("M-u", "ConfirmUpdate")],
+        vec![],
+    );
+    assert_eq!(built.unsupported(), Vec::<String>::new());
+    assert_eq!(bound(&built, "u"), None);
+    assert_eq!(bound(&built, "M-u"), confirm);
+
+    // On the queue `u` does nothing.
+    let mut state = queue();
+    assert_eq!(press(&mut state, &typed("u")), vec![]);
+    assert!(state.popup.is_none());
+}
