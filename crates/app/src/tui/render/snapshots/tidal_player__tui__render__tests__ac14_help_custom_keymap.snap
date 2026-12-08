@@ -16,11 +16,11 @@ expression: text
 ││       │   d d             remove from the list                     │       ││
 ││       │   g a  C-space    actions on the selected row              │       ││
 ││       │   N               new playlist                             │       ││
+││       │   u               add the tracks to the playlist           │       ││
 ││       │   /               filter the rows                          │       ││
 ││       │ Lists                                                      │       ││
 ││       │   j  down  C-n    move down                                │       ││
 ││       │   k  up  C-p      move up                                  │       ││
-││       │   C-f  page_down  move down a window                       │       ││
 ││       │ / filter · enter run · esc close                           │       ││
 ││       └────────────────────────────────────────────────────────────┘       ││
 ││                             ││                             ││              ││

@@ -13,7 +13,7 @@ use super::keymap::{Binding, Lookup, UiCommand};
 use super::popup::{Removal, RemoveFrom, Removed, RemovedTarget};
 use super::{
     Effect, Key, PageKind, Prompt, State, browse, clipboard, filter, help, logs, lyrics, search,
-    select, sort, theme,
+    select, sort, theme, tracking,
 };
 
 /// A key press: what it does, wherever the UI is.
@@ -230,6 +230,7 @@ fn page_command(state: &mut State, command: UiCommand) -> Vec<Effect> {
         | C::ReverseTrackOrder
         | C::SortLibraryAlphabetically
         | C::SortLibraryByRecent => return sort::command(state, command),
+        C::ConfirmUpdate => return tracking::confirm(state),
         C::MovePlaylistItemUp => return browse::move_item(state, false),
         C::MovePlaylistItemDown => return browse::move_item(state, true),
         C::Shuffle => Command::ToggleShuffle,

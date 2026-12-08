@@ -757,6 +757,17 @@ fn connected(state: &State) -> bool {
     state.connection == Connection::Connected
 }
 
+/// The tracks `u` adds on a *New tracks* page (spec 0032): motion mode
+/// ends, as `s a` ends it, and the selected rows' tracks come in the order
+/// shown; none without a selection.
+pub(super) fn confirm_selection(state: &mut State) -> Vec<Track> {
+    let Some(origin) = origin(state) else {
+        return Vec::new();
+    };
+    end_motion(state, origin);
+    selected_tracks(state, origin).unwrap_or_default()
+}
+
 /// The selected rows' tracks as they are loaded, in list order; `None`
 /// when a row is not a track (an album, a playlist).
 fn selected_tracks(state: &State, origin: Origin) -> Option<Vec<Track>> {

@@ -6,11 +6,12 @@ use std::time::Duration;
 
 use crate::item::Item;
 use crate::library::{
-    AlbumSummary, BrowseMore, BrowseRef, BrowseSection, CreditedTrack, ListItems, ListPage,
-    ListRef, MixSummary, MixedRow, PageData, PageLink, PageRequest, PlaylistSummary, RadioSeed,
-    RoleCategory, TopHit,
+    AlbumSummary, BrowseMore, BrowseRef, BrowseSection, Candidate, CreditedTrack, ListItems,
+    ListPage, ListRef, MixSummary, MixedRow, PageData, PageLink, PageRequest, PlaylistSummary,
+    RadioSeed, RoleCategory, TopHit,
 };
 use crate::track::{ArtistRef, EntryId, Track};
+use crate::tracking::Date;
 
 use super::filter::{self, Filter};
 use super::logs::LogsView;
@@ -64,6 +65,9 @@ pub enum PageKind {
     Logs,
     /// A browse page (spec 0024): its sections are the tabs of one pane.
     Browse(BrowseRef),
+    /// The new tracks an update of the artist-tracking playlist with this
+    /// UUID found (spec 0032): no request, its rows come with the answer.
+    NewTracks(String),
 }
 
 impl PageKind {
@@ -73,7 +77,7 @@ impl PageKind {
         Some(match self {
             Self::Queue => return None,
             // The track is the page's own (`Page::request`).
-            Self::Lyrics | Self::Logs => return None,
+            Self::Lyrics | Self::Logs | Self::NewTracks(_) => return None,
             Self::Library => PageRequest::Library,
             Self::FavoriteTracks => PageRequest::FavoriteTracks,
             Self::Album(id) => PageRequest::Album(*id),
@@ -117,6 +121,14 @@ pub enum Header {
     Radio(RadioSeed),
     /// A browse page's own title (spec 0024).
     Browse(String),
+    /// A *New tracks* page (spec 0032): the playlist's title, the range's
+    /// first day and the day the candidates were fetched, which a confirm
+    /// writes as the baseline.
+    NewTracks {
+        title: String,
+        since: Date,
+        fetched: Date,
+    },
 }
 
 /// Which list a window shows.
@@ -153,6 +165,8 @@ pub enum WindowKind {
     /// One section of a browse page (spec 0024); the window's own name is
     /// the section's title ([`Window::heading`]).
     BrowseSection,
+    /// The tracks of a *New tracks* page (spec 0032).
+    NewTracks,
 }
 
 impl WindowKind {
@@ -168,7 +182,8 @@ impl WindowKind {
             | Self::SearchTracks
             | Self::MixTracks
             | Self::RadioTracks
-            | Self::ArtistRadioTracks => "Tracks",
+            | Self::ArtistRadioTracks
+            | Self::NewTracks => "Tracks",
             Self::Mixes => "Mixes",
             Self::TopTracks => "Top tracks",
             Self::AppearsOn => "Appears on",
@@ -198,6 +213,7 @@ impl WindowKind {
             Self::RadioTracks => "No radio for this track",
             Self::ArtistRadioTracks => "No radio for this artist",
             Self::BrowseSection => "Nothing to show here",
+            Self::NewTracks => "No new tracks",
         }
     }
 }
@@ -215,6 +231,9 @@ pub enum Rows {
     Links(Vec<PageLink>),
     /// A browse section of several kinds (spec 0024).
     Mixed(Vec<MixedRow>),
+    /// The tracks an artist-tracking update offers, each with its
+    /// release's date (spec 0032).
+    Candidates(Vec<Candidate>),
 }
 
 impl Rows {
@@ -229,6 +248,7 @@ impl Rows {
             Self::Mixes(v) => v.len(),
             Self::Links(v) => v.len(),
             Self::Mixed(v) => v.len(),
+            Self::Candidates(v) => v.len(),
         }
     }
 
@@ -256,7 +276,17 @@ impl Rows {
                 MixedRow::Artist(a) => Row::Artist(a),
                 MixedRow::Mix(m) => Row::Mix(m),
             },
+            Self::Candidates(v) => Row::Track(&v.get(index)?.track),
         })
+    }
+
+    /// The release date of row `index` of a *New tracks* window (spec
+    /// 0032); `None` for any other row.
+    pub fn released(&self, index: usize) -> Option<Date> {
+        match self {
+            Self::Candidates(v) => Some(v.get(index)?.released),
+            _ => None,
+        }
     }
 
     /// No rows, of the kind `items` holds.
@@ -305,6 +335,7 @@ impl Rows {
             Self::Mixes(_) => Self::Mixes(Vec::new()),
             Self::Links(_) => Self::Links(Vec::new()),
             Self::Mixed(_) => Self::Mixed(Vec::new()),
+            Self::Candidates(_) => Self::Candidates(Vec::new()),
         }
     }
 }
@@ -499,6 +530,7 @@ impl Window {
             | WindowKind::ArtistRadioTracks => Rows::Tracks(Vec::new()),
             WindowKind::Mixes => Rows::Mixes(Vec::new()),
             WindowKind::BrowseSection => Rows::Mixes(Vec::new()),
+            WindowKind::NewTracks => Rows::Candidates(Vec::new()),
         };
         Self {
             kind,
@@ -1016,6 +1048,22 @@ impl Window {
         self.selection.retain(|&row| row < len);
     }
 
+    /// Fills a *New tracks* window with an update's candidates (spec 0032):
+    /// the list is whole, so it is never asked for more.
+    pub(super) fn fill_candidates(&mut self, candidates: Vec<Candidate>) {
+        let len = candidates.len();
+        self.rows = Rows::Candidates(candidates);
+        self.positions = (0..len as u32).collect();
+        self.added = vec![None; len];
+        self.total = Some(len as u32);
+        self.next_offset = len as u32;
+        self.whole = true;
+        self.load = Load::Idle;
+        self.selection = Selection::default();
+        self.resort();
+        self.cursor = self.cursor.min(self.len().saturating_sub(1));
+    }
+
     /// Selects the rows of `keys` again (spec 0020 "Failed rows and
     /// reloads"): the selection becomes those loaded now, and the same
     /// again after each reload and as more rows load.
@@ -1212,6 +1260,7 @@ impl Page {
             PageKind::Mix(_) => vec![Window::whole(WindowKind::MixTracks)],
             PageKind::TrackRadio(_) => vec![Window::whole(WindowKind::RadioTracks)],
             PageKind::ArtistRadio(_) => vec![Window::whole(WindowKind::ArtistRadioTracks)],
+            PageKind::NewTracks(_) => vec![Window::whole(WindowKind::NewTracks)],
             PageKind::Lyrics | PageKind::Logs | PageKind::Browse(_) => vec![],
         };
         // The artist page: Top tracks | All tracks, Albums | Appears on.
@@ -1409,7 +1458,15 @@ impl Page {
                 .chain(tracks)
                 .chain(playlist.duration.map(clock))
                 .chain(playlist.public.then(|| "public".to_owned()))
+                .chain(super::tracking::title_part(playlist))
                 .collect(),
+            (_, Some(Header::NewTracks { title, since, .. })) => {
+                [format!("New tracks for {title}")]
+                    .into_iter()
+                    .chain(tracks)
+                    .chain([format!("since {since}")])
+                    .collect()
+            }
             (_, Some(Header::Artist(artist))) => vec![artist.name.clone()],
             (_, Some(Header::Mix(mix))) => {
                 std::iter::once(mix.title.clone()).chain(tracks).collect()
@@ -1437,6 +1494,7 @@ impl Page {
             (PageKind::TrackRadio(_) | PageKind::ArtistRadio(_), None) => vec!["Radio".into()],
             (PageKind::Album(_), None) => vec!["Album".into()],
             (PageKind::Playlist(_), None) => vec!["Playlist".into()],
+            (PageKind::NewTracks(_), None) => vec!["New tracks".into()],
             (PageKind::Artist(_), None) => vec!["Artist".into()],
             (PageKind::Search(query), _) if query.is_empty() => vec!["Search".into()],
             (PageKind::Search(query), _) => vec!["Search".into(), format!("\"{query}\"")],

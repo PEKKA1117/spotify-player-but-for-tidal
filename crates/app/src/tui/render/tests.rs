@@ -1227,9 +1227,9 @@ fn add_to_playlist_popup() -> State {
 fn confirm_popup() -> State {
     let mut state = library();
     // Open, Add to queue, Play next, Rename…, Edit description…, Make
-    // public, Delete playlist.
+    // public, Track artists… (spec 0032), Delete playlist.
     let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
-    keys.extend([Key::Char('j'); 6]);
+    keys.extend([Key::Char('j'); 7]);
     press(&mut state, &keys);
     press(&mut state, &[Key::Enter]);
     state
@@ -1571,6 +1571,11 @@ fn ac17_no_panic_any_size() {
         // 0031 AC10: sorted windows.
         sorted(favorites_whole(), "StSr"),
         sorted(library_whole(), "Sla"),
+        // 0032 AC15: the four screens of artist tracking.
+        tracking_library(),
+        tracking_page(),
+        new_tracks_page(),
+        tracked_popup(),
     ];
     let sizes = (0..=120)
         .step_by(7)
@@ -4442,6 +4447,7 @@ fn ac12_description_prompt() {
         field: PlaylistField::Description,
         original: String::new(),
         text: "Words".into(),
+        block: None,
     });
     let text = page_text(&state, 80, 24);
     assert!(text.contains("Description: Words"), "{text}");
@@ -5263,4 +5269,190 @@ fn ac10_sort_80x24() {
     for (name, state) in states {
         insta::assert_snapshot!(name, draw(&state, 80, 24));
     }
+}
+
+// --- spec 0032: artist-tracking playlists ----------------------------------------
+
+fn tracking_description(user: &str) -> String {
+    use tidal_player_core::tracking::{Date, Tracking, render};
+    render(
+        user,
+        &Tracking {
+            since: Date::parse("2026-11-01"),
+            artists: vec![
+                artist_ref(7, "Pierce The Veil"),
+                artist_ref(8, "Sleeping With Sirens"),
+            ],
+        },
+    )
+    .unwrap()
+}
+
+/// The library with *Running* tracking two artists.
+fn tracking_library() -> State {
+    let mut state = library();
+    let page = state.history.last_mut().unwrap();
+    if let tidal_player_core::ui::Rows::Playlists(rows) = &mut page.windows[0].rows {
+        rows[1].description = Some(tracking_description("Songs I run to"));
+    }
+    state
+}
+
+/// A playlist page of a tracking playlist.
+fn tracking_page() -> State {
+    page_of_description(Some(&tracking_description("Songs I run to")))
+}
+
+fn page_of_description(description: Option<&str>) -> State {
+    described_page(description, false)
+}
+
+/// *Update contents* on *Running* of [`tracking_library`], answered with
+/// three candidates.
+fn new_tracks_page() -> State {
+    use tidal_player_core::library::{Candidate, Updates};
+    use tidal_player_core::tracking::Date;
+    let mut state = tracking_library();
+    // Row 0 is *Collected Tracks*; the actions popup of *Running* lists
+    // Open, Add to queue, Play next, Rename…, Edit description…, Make
+    // public, then *Update contents*.
+    let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
+    keys.extend([Key::Char('j'); 6]);
+    keys.push(Key::Enter);
+    let id = ask(&mut state, &keys);
+    let candidates = [
+        (301, "Pulse Of The Maries", "2026-11-28"),
+        (302, "Emergency Contact", "2026-11-20"),
+        (
+            303,
+            "Gold Dust On My Chest With A Very Long Title Indeed",
+            "2026-11-05",
+        ),
+    ]
+    .into_iter()
+    .map(|(i, title, released)| Candidate {
+        track: track(i, title, "Pierce The Veil", "Misadventures", Some(200)),
+        released: Date::parse(released).unwrap(),
+    })
+    .collect();
+    answer(
+        &mut state,
+        id,
+        LibraryResponse::Updates(Updates {
+            fetched: Date::parse("2026-12-08").unwrap(),
+            range_start: Date::parse("2026-11-01").unwrap(),
+            candidates,
+            failed: vec![],
+        }),
+    );
+    // Select the first and the last row.
+    press(
+        &mut state,
+        &[
+            Key::Char('s'),
+            Key::Char('c'),
+            Key::Char('j'),
+            Key::Char('j'),
+            Key::Char('s'),
+            Key::Char('c'),
+        ],
+    );
+    state
+}
+
+/// *Edit tracked artists…* on *Running*, the favorites answered.
+fn tracked_popup() -> State {
+    let mut state = tracking_library();
+    let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
+    keys.extend([Key::Char('j'); 7]);
+    keys.push(Key::Enter);
+    let id = ask(&mut state, &keys);
+    answer(
+        &mut state,
+        id,
+        LibraryResponse::Items(tidal_player_core::library::ListItems::Artists(list(
+            vec![
+                artist_ref(8, "Sleeping With Sirens"),
+                artist_ref(9, "Bring Me The Horizon"),
+                artist_ref(10, "Motionless In White"),
+            ],
+            3,
+            0,
+        ))),
+    );
+    state
+}
+
+/// 0032 AC15: the New tracks page with a selection: the release date
+/// stands for the duration, the title says where it is from.
+#[test]
+fn ac15_tracking_new_tracks_80x24() {
+    let text = draw(&new_tracks_page(), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "New tracks for Running · 3 tracks · since 2026-11-01",
+            "2026-11-28",
+            "2026-11-20",
+            "2026-11-05",
+            "+ ",
+            "(3 · 2 selected)",
+        ],
+    );
+    assert!(
+        !text.contains("3:20"),
+        "a duration beside the dates:\n{text}"
+    );
+    insta::assert_snapshot!("ac15_tracking_new_tracks_80x24", text);
+}
+
+/// 0032 AC15: the library's Playlists window marks a tracking playlist
+/// with `↻ ` and nothing else.
+#[test]
+fn ac15_tracking_library_mark_80x24() {
+    let text = draw(&tracking_library(), 80, 24);
+    assert_contains(&text, &["↻ Running"]);
+    assert_eq!(text.matches('↻').count(), 1, "{text}");
+    insta::assert_snapshot!("ac15_tracking_library_mark_80x24", text);
+    // Not on the playlist's own page.
+    let text = draw(&tracking_page(), 80, 24);
+    assert!(!text.contains('↻'), "{text}");
+}
+
+/// 0032 AC15: a tracking playlist's page: `tracking <names>` in the title
+/// and the user's text under it, not the block.
+#[test]
+fn ac15_tracking_playlist_page_80x24() {
+    let text = draw(&tracking_page(), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "· tracking Pierce The Veil, Sleeping With Sirens",
+            "Running · 2 tracks",
+            "Songs I run to",
+        ],
+    );
+    assert!(!text.contains("tidal-player] New tracks"), "{text}");
+    assert!(!text.contains("since: 2026"), "{text}");
+    insta::assert_snapshot!("ac15_tracking_playlist_page_80x24", text);
+}
+
+/// 0032 AC15: the Tracked artists popup: the tracked artists checked,
+/// then the favorites that are not tracked.
+#[test]
+fn ac15_tracking_popup_80x24() {
+    let text = draw(&tracked_popup(), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "Tracked artists in Running",
+            "[x] Pierce The Veil",
+            "[x] Sleeping With Sirens",
+            "[ ] Bring Me The Horizon",
+            "[ ] Motionless In White",
+        ],
+    );
+    // Tracked artists are not listed twice.
+    assert_eq!(text.matches("Sleeping With Sirens").count(), 1, "{text}");
+    insta::assert_snapshot!("ac15_tracking_popup_80x24", text);
 }

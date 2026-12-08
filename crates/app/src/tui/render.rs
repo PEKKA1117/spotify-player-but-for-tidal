@@ -690,6 +690,8 @@ fn divider(width: usize) -> String {
 /// The queue's column widths: `▶ ` + number, title, artist, album,
 /// duration. Narrow rows drop the album column first, then the artist.
 struct Columns {
+    /// The last column's width: the duration, or a release date.
+    last: usize,
     width: usize,
     number: usize,
     title: usize,
@@ -699,11 +701,23 @@ struct Columns {
 
 /// The duration column (`12:34`).
 const DURATION: usize = 5;
+/// The release date column of a *New tracks* window (`2026-11-28`).
+const RELEASE_DATE: usize = 10;
 
 impl Columns {
     fn new(width: usize, entries: usize) -> Self {
+        Self::with_last(width, entries, DURATION)
+    }
+
+    /// The columns of a *New tracks* window (spec 0032): the release date
+    /// (`2026-11-28`) where the duration would be.
+    fn dated(width: usize, entries: usize) -> Self {
+        Self::with_last(width, entries, RELEASE_DATE)
+    }
+
+    fn with_last(width: usize, entries: usize, last: usize) -> Self {
         let number = entries.max(1).to_string().len();
-        let text = width.saturating_sub(2 + number + 2 + 2 + DURATION);
+        let text = width.saturating_sub(2 + number + 2 + 2 + last);
         let (title, artist, album) = if text >= 48 {
             let avail = text - 4;
             let title = avail * 2 / 5;
@@ -717,6 +731,7 @@ impl Columns {
             (text, None, None)
         };
         Self {
+            last,
             width,
             number,
             title,
@@ -733,6 +748,19 @@ impl Columns {
     /// One track's row; `album` replaces the album column's text (a
     /// credits row shows the artist's roles there).
     fn track_row(&self, index: usize, track: &Track, marker: &str, album: Option<&str>) -> String {
+        let duration = track.duration.map(clock).unwrap_or_default();
+        self.track_row_with(index, track, marker, album, &duration)
+    }
+
+    /// [`Columns::track_row`] with `last` as the last column's text.
+    fn track_row_with(
+        &self,
+        index: usize,
+        track: &Track,
+        marker: &str,
+        album: Option<&str>,
+        last: &str,
+    ) -> String {
         let mut row = format!(
             "{marker}{:<n$}  {}",
             index + 1,
@@ -746,8 +774,7 @@ impl Columns {
             let album = album.or(track.album_title()).unwrap_or_default();
             row += &format!("  {}", pad(&fit(album, w), w));
         }
-        let duration = track.duration.map(clock).unwrap_or_default();
-        row += &format!("  {duration:>DURATION$}");
+        row += &format!("  {last:>n$}", n = self.last);
         pad(&fit(&row, self.width), self.width)
     }
 }

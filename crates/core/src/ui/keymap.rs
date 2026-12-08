@@ -317,6 +317,8 @@ pub enum UiCommand {
     /// Spec 0022: moves the track under the cursor in an own playlist.
     MovePlaylistItemUp,
     MovePlaylistItemDown,
+    /// Spec 0032: adds the tracks of a *New tracks* page to its playlist.
+    ConfirmUpdate,
     Queue,
     LibraryPage,
     LikedTrackPage,
@@ -342,7 +344,7 @@ pub enum UiCommand {
 }
 
 /// Every command, with its default parameters, in the table's order.
-pub const COMMANDS: [UiCommand; 66] = [
+pub const COMMANDS: [UiCommand; 67] = [
     UiCommand::ResumePause,
     UiCommand::NextTrack,
     UiCommand::PreviousTrack,
@@ -393,6 +395,7 @@ pub const COMMANDS: [UiCommand; 66] = [
     UiCommand::CreatePlaylist,
     UiCommand::MovePlaylistItemUp,
     UiCommand::MovePlaylistItemDown,
+    UiCommand::ConfirmUpdate,
     UiCommand::Queue,
     UiCommand::LibraryPage,
     UiCommand::LikedTrackPage,
@@ -465,6 +468,7 @@ impl UiCommand {
             Self::CreatePlaylist => "CreatePlaylist",
             Self::MovePlaylistItemUp => "MovePlaylistItemUp",
             Self::MovePlaylistItemDown => "MovePlaylistItemDown",
+            Self::ConfirmUpdate => "ConfirmUpdate",
             Self::Queue => "Queue",
             Self::LibraryPage => "LibraryPage",
             Self::LikedTrackPage => "LikedTrackPage",
@@ -1138,6 +1142,7 @@ pub fn defaults() -> Vec<(KeySequence, Binding)> {
         (vec![one(Char('N'))], C::CreatePlaylist),
         (vec![one(Ctrl('k'))], C::MovePlaylistItemUp),
         (vec![one(Ctrl('j'))], C::MovePlaylistItemDown),
+        (vec![one(Char('u'))], C::ConfirmUpdate),
         (vec![one(Char('z'))], C::Queue),
         (vec![g('l')], C::LibraryPage),
         (vec![g('y')], C::LikedTrackPage),

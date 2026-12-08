@@ -1179,6 +1179,12 @@ fn ac13_actions_popup() {
                         title: "Mine".into(),
                         public: true,
                     },
+                    // Spec 0032: a playlist that is not tracking.
+                    M::TrackArtists(crate::ui::tracking::TrackedPlaylist {
+                        uuid: "p1".into(),
+                        title: "Mine".into(),
+                        description: String::new(),
+                    }),
                     M::DeletePlaylist {
                         uuid: "p1".into(),
                         title: "Mine".into(),
@@ -1212,6 +1218,10 @@ fn ac13_actions_popup() {
                 vec![
                     M::Open(PageKind::Artist(20)),
                     M::GoToRadio(PageKind::ArtistRadio(20)),
+                    M::TrackInPlaylist(ArtistRef {
+                        id: 20,
+                        name: "Ar20".into(),
+                    }),
                     M::AddFavorite(FavoriteKind::Artist, "20".into()),
                     M::RemoveFavorite(FavoriteKind::Artist, "20".into()),
                     M::CopyLink(Link::Artist(20)),
@@ -2152,7 +2162,12 @@ fn ac8_go_to_radio() {
             "artist",
             library(),
             vec![Tab, Tab, Ctrl(' ')],
-            vec!["Open", "Go to radio", "Add to collection"],
+            vec![
+                "Open",
+                "Go to radio",
+                "Track in playlist…",
+                "Add to collection",
+            ],
         ),
     ];
     for (name, mut state, keys, want) in listed {
@@ -3702,6 +3717,7 @@ fn ac6_actions_of_a_playlist() {
             "Rename…",
             "Edit description…",
             public,
+            "Track artists…",
             "Delete playlist",
             "Copy link",
         ]

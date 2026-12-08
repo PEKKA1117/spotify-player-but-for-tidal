@@ -11,6 +11,6 @@ expression: text
 │   d d             remove from the li…│
 │   g a  C-space    actions on the sel…│
 │   N               new playlist       │
-│   /               filter the rows    │
+│   u               add the tracks to… │
 │ / filter · enter run · esc close     │
 └──────────────────────────────────────┘

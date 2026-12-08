@@ -20,6 +20,7 @@ use super::popup::{
     RemovedTarget, TrackSource, device_rows,
 };
 use super::sort::{self, CLEAR_SORT_TO_MOVE, Sort};
+use super::tracking::{self, TrackWrite};
 use super::{Connection, DISCONNECTED, Effect, Key, SHUT_DOWN, State, filter, select};
 
 /// The message of a removal refused because the playlist changed (`412`),
@@ -100,6 +101,8 @@ pub enum Write {
         uuid: String,
         to: u32,
     },
+    /// One of the two writes of a *New tracks* confirm (spec 0032).
+    Tracking(TrackWrite),
 }
 
 /// A move on its way (spec 0022 "Holding the key"): the page it started on
@@ -112,7 +115,7 @@ pub struct Moving {
 }
 
 /// Whether requests can reach the player.
-fn connected(state: &State) -> bool {
+pub(super) fn connected(state: &State) -> bool {
     state.connection == Connection::Connected
 }
 
@@ -127,7 +130,11 @@ pub(super) fn connection_message(state: &State) -> String {
 
 /// Emits `request` with a fresh ID; `None` (nothing emitted) while not
 /// connected.
-fn request(state: &mut State, request: LibraryRequest, effects: &mut Vec<Effect>) -> Option<u64> {
+pub(super) fn request(
+    state: &mut State,
+    request: LibraryRequest,
+    effects: &mut Vec<Effect>,
+) -> Option<u64> {
     if !connected(state) {
         return None;
     }
@@ -167,7 +174,11 @@ pub(super) fn fetch_page(state: &mut State, index: usize, effects: &mut Vec<Effe
 
 /// Fetches again every page of the history `affected` names (after a
 /// successful edit).
-fn refetch(state: &mut State, affected: impl Fn(&PageKind) -> bool, effects: &mut Vec<Effect>) {
+pub(super) fn refetch(
+    state: &mut State,
+    affected: impl Fn(&PageKind) -> bool,
+    effects: &mut Vec<Effect>,
+) {
     for index in 0..state.history.len() {
         if affected(&state.history[index].kind) {
             fetch_page(state, index, effects);
@@ -881,6 +892,9 @@ pub(super) fn popup_fixed_key(state: &mut State, key: Key) -> Option<Vec<Effect>
             let action = actions.into_iter().find(|a| a.key() == Some(c))?;
             Some(select::run(state, origin, action))
         }
+        (Popup::TrackedArtists(picker), key) if picker.typing || key == Key::Char(' ') => {
+            Some(tracking::picker_key(state, key))
+        }
         (Popup::Roles { checked, cursor }, Key::Char(' ')) => {
             checked[*cursor] = !checked[*cursor];
             Some(Vec::new())
@@ -936,7 +950,18 @@ fn name_key(state: &mut State, key: Key) -> Vec<Effect> {
         }
         (Key::Enter, Some(text)) => {
             let title = name.trim().to_owned();
-            let description = text.trim().to_owned();
+            let mut description = text.trim().to_owned();
+            // *Track in playlist…*: a block tracking the artist ends it.
+            if let Some(TrackSource::Tracking(artist)) = &tracks {
+                match tracking::new_description(&description, artist) {
+                    Ok(block) => description = block,
+                    Err(_) => {
+                        state.message =
+                            Some(format!("The description of {title} would be too long"));
+                        return Vec::new();
+                    }
+                }
+            }
             return write(
                 state,
                 LibraryRequest::CreatePlaylist {
@@ -968,6 +993,7 @@ fn edit_key(state: &mut State, key: Key) -> Vec<Effect> {
         field,
         original,
         mut text,
+        block,
     }) = state.popup.take()
     else {
         return Vec::new();
@@ -979,6 +1005,28 @@ fn edit_key(state: &mut State, key: Key) -> Vec<Effect> {
             if new == original.trim() || (field == PlaylistField::Title && new.is_empty()) {
                 return Vec::new();
             }
+            // A tracking playlist keeps its block after the text (spec 0032).
+            let new = match (block.as_ref(), field) {
+                (Some(kept), PlaylistField::Description) => {
+                    match crate::tracking::render(&new, kept) {
+                        Ok(description) => description,
+                        Err(_) => {
+                            state.message =
+                                Some(format!("The description of {title} would be too long"));
+                            state.popup = Some(Popup::EditPlaylist {
+                                uuid,
+                                title,
+                                field,
+                                original,
+                                text,
+                                block,
+                            });
+                            return Vec::new();
+                        }
+                    }
+                }
+                _ => new,
+            };
             let (request, done) = match field {
                 PlaylistField::Title => (
                     LibraryRequest::EditPlaylist {
@@ -1007,6 +1055,7 @@ fn edit_key(state: &mut State, key: Key) -> Vec<Effect> {
                 field,
                 original,
                 text,
+                block,
             });
             Vec::new()
         }
@@ -1239,18 +1288,30 @@ pub(super) fn popup_command(state: &mut State, command: UiCommand) -> Vec<Effect
             playlists,
             cursor,
         } => {
-            let own: Vec<(String, String)> = popup::own(&playlists)
-                .iter()
-                .map(|p| (p.uuid.clone(), p.title.clone()))
-                .collect();
+            let own: Vec<PlaylistSummary> = popup::own(&playlists).into_iter().cloned().collect();
             if choose && cursor == 0 {
+                // *Track in playlist…* names the new playlist after the
+                // artist (spec 0032).
+                let name = match &tracks {
+                    TrackSource::Tracking(artist) => artist.name.clone(),
+                    _ => String::new(),
+                };
                 state.popup = Some(Popup::NewPlaylist {
                     tracks: Some(tracks),
-                    name: String::new(),
+                    name,
                     description: None,
                 });
             } else if choose {
-                if let Some((uuid, title)) = own.get(cursor - 1).cloned() {
+                if let Some(playlist) = own.get(cursor - 1) {
+                    if let TrackSource::Tracking(artist) = tracks {
+                        let playlist = tracking::TrackedPlaylist {
+                            uuid: playlist.uuid.clone(),
+                            title: playlist.title.clone(),
+                            description: playlist.description.clone().unwrap_or_default(),
+                        };
+                        return tracking::track_in(state, artist, playlist);
+                    }
+                    let (uuid, title) = (playlist.uuid.clone(), playlist.title.clone());
                     return add_source(state, tracks, uuid, title, true);
                 }
             } else {
@@ -1292,6 +1353,7 @@ pub(super) fn popup_command(state: &mut State, command: UiCommand) -> Vec<Effect
         }
         // Their keys are fixed: only `ClosePopup` acts on them; the Themes
         // popup's commands are its own (above).
+        Popup::TrackedArtists(picker) => return tracking::popup_command(state, picker, command),
         popup @ (Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } | Popup::Themes { .. }) => {
             state.popup = Some(popup);
         }
@@ -1427,6 +1489,7 @@ fn run(state: &mut State, title: &str, action: MenuAction) -> Vec<Effect> {
                 text: title.clone(),
                 title,
                 field: PlaylistField::Title,
+                block: None,
             });
             Vec::new()
         }
@@ -1435,14 +1498,17 @@ fn run(state: &mut State, title: &str, action: MenuAction) -> Vec<Effect> {
             title,
             description,
         } => {
-            // The prompt is one line.
-            let text = description.lines().collect::<Vec<_>>().join(" ");
+            // The prompt is one line, and holds the user's text only: a
+            // tracking playlist's block stays as it was (spec 0032).
+            let (user, block) = crate::tracking::parse(&description);
+            let text = user.lines().collect::<Vec<_>>().join(" ");
             state.popup = Some(Popup::EditPlaylist {
                 uuid,
                 title,
                 field: PlaylistField::Description,
                 original: text.clone(),
                 text,
+                block,
             });
             Vec::new()
         }
@@ -1473,6 +1539,11 @@ fn run(state: &mut State, title: &str, action: MenuAction) -> Vec<Effect> {
             });
             Vec::new()
         }
+        tracked @ (MenuAction::TrackArtists(_)
+        | MenuAction::UpdateContents(_)
+        | MenuAction::EditTracked(_)
+        | MenuAction::StopTracking(_)
+        | MenuAction::TrackInPlaylist(_)) => tracking::run(state, tracked).unwrap_or_default(),
     }
 }
 
@@ -1559,7 +1630,7 @@ fn remove(state: &mut State, removal: Removal) -> Vec<Effect> {
 }
 
 /// Sends a library write and remembers it for its reply.
-fn write(state: &mut State, request_: LibraryRequest, write: Write) -> Vec<Effect> {
+pub(super) fn write(state: &mut State, request_: LibraryRequest, write: Write) -> Vec<Effect> {
     write_id(state, request_, write).0
 }
 
@@ -1592,6 +1663,13 @@ fn confirmed(state: &mut State, on_yes: Confirmed) -> Vec<Effect> {
         ),
         Confirmed::Remove(removal) => remove(state, removal),
         Confirmed::RemoveSelection(removal) => select::remove(state, removal),
+        Confirmed::StopTracking {
+            uuid,
+            title,
+            user_text,
+        } => tracking::stopped(state, uuid, title, user_text),
+        Confirmed::AddNew(add) => tracking::add_new(state, add, true),
+        Confirmed::AddNewAgain(add) => tracking::add_new(state, add, false),
     }
 }
 
@@ -1623,6 +1701,9 @@ fn add_source(
                 check_duplicates,
             },
         ),
+        // Tracking adds no track (spec 0032): the picker's choice is
+        // [`tracking::track_in`]'s.
+        TrackSource::Tracking(_) => Vec::new(),
     }
 }
 
@@ -1679,7 +1760,7 @@ fn add_tracks(
 }
 
 /// Whether one of `tracks` is in a loaded copy of playlist `uuid`.
-fn in_loaded_copy(state: &State, uuid: &str, tracks: &[Track]) -> bool {
+pub(super) fn in_loaded_copy(state: &State, uuid: &str, tracks: &[Track]) -> bool {
     state
         .history
         .iter()
@@ -1857,6 +1938,14 @@ pub(super) fn reply(
         }
         return effects;
     }
+    // The favorite artists of the *Tracked artists* popup (spec 0032).
+    if tracking::waits_favorites(state, id) {
+        return tracking::favorites_reply(state, result);
+    }
+    // An update's answer, or the header a confirm reads again.
+    if tracking::waits(state, id) {
+        return tracking::reply(state, id, result);
+    }
     // The detached list of a whole-list load.
     if let Some(WholeList {
         source: WholeListSource::Detached(window),
@@ -1898,6 +1987,10 @@ fn written(
 ) {
     if let Write::Move { uuid, to } = write {
         moved(state, uuid, to, result, effects);
+        return;
+    }
+    if let Write::Tracking(write) = write {
+        tracking::written(state, write, result, effects);
         return;
     }
     let response = match result {
@@ -1942,8 +2035,12 @@ fn written(
                 state.message = Some(format!("Created {title}"));
                 return;
             };
-            state.message = Some(format!("Created {}", playlist.title));
             refetch(state, |k| *k == PageKind::Library, effects);
+            if let Some(TrackSource::Tracking(artist)) = &tracks {
+                state.message = Some(format!("Tracking {} in {}", artist.name, playlist.title));
+                return;
+            }
+            state.message = Some(format!("Created {}", playlist.title));
             if let Some(tracks) = tracks {
                 effects.extend(add_source(
                     state,
@@ -1978,7 +2075,7 @@ fn written(
             );
         }
         // Answered above.
-        Write::Move { .. } => {}
+        Write::Move { .. } | Write::Tracking(_) => {}
     }
 }
 
@@ -1987,6 +2084,7 @@ fn written(
 pub(super) fn disconnected(state: &mut State) {
     state.moving = None;
     let message = connection_message(state);
+    tracking::disconnected(state, &message);
     let fail = |load: &mut Load| {
         if matches!(load, Load::Loading { .. }) {
             *load = Load::Failed(message.clone());
