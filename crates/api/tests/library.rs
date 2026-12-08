@@ -222,6 +222,7 @@ fn trk(id: u64, title: &str, version: Option<&str>) -> Track {
         }),
         duration: Some(Duration::from_secs(291)),
         streamable: true,
+        isrc: None,
     }
 }
 

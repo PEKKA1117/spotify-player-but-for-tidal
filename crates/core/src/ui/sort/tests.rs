@@ -64,6 +64,7 @@ fn track(
         }),
         duration: secs.map(Duration::from_secs),
         streamable: true,
+        isrc: None,
     }
 }
 

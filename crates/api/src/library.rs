@@ -251,6 +251,8 @@ impl LibraryClient {
                 self.set_playlist_public(&uuid, public).await?;
                 Ok(LibraryResponse::Done)
             }
+            // spec 0032 AC4: S2 implements
+            LibraryRequest::ArtistUpdates { .. } => Err(LibraryError::Malformed("artist updates")),
         }
     }
 

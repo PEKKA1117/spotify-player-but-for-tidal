@@ -44,6 +44,7 @@ fn track(id: u64) -> Track {
         album: None,
         duration: None,
         streamable: true,
+        isrc: None,
     }
 }
 

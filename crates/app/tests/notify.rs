@@ -496,6 +496,7 @@ fn track(id: u64, title: &str, album: &str, cover: Option<&str>) -> Track {
         }),
         duration: Some(Duration::from_secs(1)),
         streamable: true,
+        isrc: None,
     }
 }
 

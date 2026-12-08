@@ -1632,6 +1632,7 @@ mod tests {
             }),
             duration: None,
             streamable: true,
+            isrc: None,
         }
     }
 

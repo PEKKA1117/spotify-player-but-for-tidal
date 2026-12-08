@@ -89,6 +89,7 @@ fn snapshot() -> PlayerSnapshot {
         }),
         duration: Some(Duration::from_secs(100)),
         streamable: true,
+        isrc: None,
     };
     PlayerSnapshot {
         queue: vec![QueueEntry {

@@ -407,6 +407,7 @@ pub fn track(id: u64, duration: Option<u64>) -> Track {
         }),
         duration: duration.map(Duration::from_secs),
         streamable: true,
+        isrc: None,
     }
 }
 

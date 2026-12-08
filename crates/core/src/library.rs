@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lyrics::Lyrics;
 use crate::track::{ArtistRef, Track, TrackId};
+use crate::tracking::Date;
 
 /// What kind of release an album is (`type` in Tidal's album object).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -380,6 +381,14 @@ pub enum LibraryRequest {
     SetPlaylistPublic { uuid: String, public: bool },
     /// → [`LibraryResponse::Done`].
     DeletePlaylist { uuid: String },
+    /// Finds the new tracks of `artists` for the playlist `uuid` since
+    /// `since` (`None`: the first update's range), spec 0032
+    /// → [`LibraryResponse::Updates`].
+    ArtistUpdates {
+        uuid: String,
+        artists: Vec<ArtistRef>,
+        since: Option<Date>,
+    },
 }
 
 /// The player's answer to a [`LibraryRequest`], sent as
@@ -399,6 +408,29 @@ pub enum LibraryResponse {
         etag: Option<String>,
     },
     Done,
+    /// An [`LibraryRequest::ArtistUpdates`]'s answer (spec 0032).
+    Updates(Updates),
+}
+
+/// What an artist-tracking update found (spec 0032 "*Update contents*").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Updates {
+    /// The player's UTC date when the update ran: the baseline a confirm
+    /// writes (spec 0032 decision 21).
+    pub fetched: Date,
+    /// The range's first day: the baseline, or `first_months` before
+    /// `fetched` when there was none.
+    pub range_start: Date,
+    pub candidates: Vec<Candidate>,
+    /// The artists whose requests failed, left out of `candidates`.
+    pub failed: Vec<ArtistRef>,
+}
+
+/// A track offered by an update, with its release's date.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Candidate {
+    pub track: Track,
+    pub released: Date,
 }
 
 /// The default hidden-version words of *All tracks* (spec 0006 "The
@@ -486,6 +518,7 @@ mod tests {
             album: None,
             duration: None,
             streamable: true,
+            isrc: None,
         }
     }
 

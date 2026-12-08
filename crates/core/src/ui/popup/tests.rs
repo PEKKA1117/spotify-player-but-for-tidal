@@ -241,6 +241,7 @@ fn ac2_copy_link_entries() {
         }),
         duration: None,
         streamable: true,
+        isrc: None,
     };
     let album = AlbumSummary {
         id: 10,

@@ -102,6 +102,7 @@ fn track(id: u64, title: &str, artist: &str, album: &str, secs: Option<u64>) -> 
         }),
         duration: secs.map(Duration::from_secs),
         streamable: true,
+        isrc: None,
     }
 }
 
@@ -1040,6 +1041,7 @@ fn favorites() -> State {
     let mut tracks = browse_tracks(2);
     tracks.push(Track {
         streamable: false,
+        isrc: None,
         ..track(
             500,
             "Not Streamable Here",

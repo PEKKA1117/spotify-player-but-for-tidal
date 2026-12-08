@@ -148,6 +148,7 @@ fn track_one() -> Track {
         }),
         duration: Some(Duration::from_secs(291)),
         streamable: true,
+        isrc: None,
     }
 }
 
@@ -292,6 +293,7 @@ async fn ac17_get_track() {
                 title: "Track Two".into(),
                 artists: vec![artist_a()],
                 streamable: false,
+                isrc: None,
                 ..track_one()
             },
         ),
@@ -303,6 +305,7 @@ async fn ac17_get_track() {
                 title: "Track Three".into(),
                 artists: vec![artist_a()],
                 streamable: false,
+                isrc: None,
                 ..track_one()
             },
         ),

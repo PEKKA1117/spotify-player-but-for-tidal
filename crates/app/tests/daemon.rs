@@ -1147,6 +1147,7 @@ fn track(id: u64) -> tidal_player_core::Track {
         }),
         duration: Some(Duration::from_secs(296)),
         streamable: true,
+        isrc: None,
     }
 }
 

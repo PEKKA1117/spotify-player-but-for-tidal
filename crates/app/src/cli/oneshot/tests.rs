@@ -160,6 +160,7 @@ fn track(id: u64, title: &str, artists: &[&str], album: &str, secs: Option<u64>)
         }),
         duration: secs.map(Duration::from_secs),
         streamable: true,
+        isrc: None,
     }
 }
 

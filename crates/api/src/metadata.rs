@@ -238,6 +238,7 @@ impl From<TrackDto> for Track {
             }),
             duration: dto.duration.map(Duration::from_secs),
             streamable: dto.allow_streaming && dto.stream_ready,
+            isrc: None,
         }
     }
 }

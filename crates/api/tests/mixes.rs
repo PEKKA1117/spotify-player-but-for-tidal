@@ -216,6 +216,7 @@ fn track(id: u64, title: &str, by: ArtistRef) -> Track {
         }),
         duration: Some(Duration::from_secs(200 + id % 100)),
         streamable: true,
+        isrc: None,
     }
 }
 
