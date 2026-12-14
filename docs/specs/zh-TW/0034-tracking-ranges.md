@@ -87,6 +87,7 @@ artist: 9320271 never Nico Collins
 - **節流**：整次更新（它的清單、它的發行項目的曲目與播放清單的載入）共用一個節流器：同時進行中的請求最多 **4** 個，而且每個請求的開始，至少在前一個請求開始之後 **250 ms**
 - **`429`**：節流器在等待期間停止開始新的請求，然後被拒絕的請求再送出一次。等待的時間是回應中以秒為單位的 `Retry-After`，最多 30 秒；沒有的話依序為 2 秒、4 秒、8 秒。同一個請求第 4 次被拒絕就失敗，它的藝人成為失敗的藝人（0032）。其他失敗不重試
 - 失敗的藝人保留它的 since（見下文），所以下次更新會再讀它的時間範圍
+- **與其他請求並行**：更新不在它的客戶端的音樂庫請求佇列中等待，也不擋住它（0006「Talking to the player」一次回答一個客戶端的一個請求）：更新期間開啟的頁面照常載入
 
 <a id="the-new-tracks-pages-confirm"></a>
 ### New tracks 頁面的確認
@@ -118,7 +119,7 @@ artist: 9320271 never Nico Collins
 - **AC4** — 取得（`tidal-player-api`，錄製的測試資料）：每位藝人以它自己的時間範圍讀取；`None` 的藝人把每份清單翻到結尾（一個少於 50 筆的頁面，或已達總數），並請求每個發行項目的曲目；有上限時如 0032 一樣停止；`Updates.range_start` 是最早的時間範圍起點，當有任何一位沒有下限時為 `None`；只讀取被要求的藝人
 - **AC5** — 節流（`tidal-player-api::library::pace`，假時鐘）：同時進行中的請求不超過 4 個；每次開始至少在前一次開始之後 250 ms；請求結束就釋放它的位置
 - **AC6** — `429`（節流器單元表格 + 錄製的測試資料）：`Retry-After: 3` 等待 3 秒，`Retry-After: 90` 等待 30 秒，沒有則等 2、4、8 秒；等待期間沒有請求開始；第 4 次 `429` 使請求失敗，它的藝人列在 `failed` 中，而其他藝人的候選曲目照常回傳；`5xx` 不重試
-- **AC7** — 進度：音樂庫客戶端在找到與讀完發行項目時回報 `(done, total)`，播放器只對提出請求的客戶端、每秒最多一次送出 `ServerMessage::LibraryProgress { id, done, total }`，包含回應之前的最後一次回報；TUI 的訊息列對有那個 `id` 的更新顯示 `… <done>/<total> releases`，並忽略其他的
+- **AC7** — 進度：音樂庫客戶端在找到與讀完發行項目時回報 `(done, total)`，播放器只對提出請求的客戶端、每秒最多一次送出 `ServerMessage::LibraryProgress { id, done, total }`，包含回應之前的最後一次回報；更新與客戶端的其他音樂庫請求並行，所以更新期間要求的頁面會先得到回應；TUI 的訊息列對有那個 `id` 的更新顯示 `… <done>/<total> releases`，並忽略其他的
 - **AC8** — Update 彈出視窗（表格）：標題、*All artists* 然後是帶有它們 since 的藝人；`space` 作用在藝人上而不是 *All artists*；`Enter` 在有勾選時、在藝人列上沒有勾選時，以及在 *All artists* 上；`/` 與 `Esc`；只有一位被追蹤的藝人時不開啟彈出視窗並直接送出請求；*from the start* 把每位選定的藝人以 `never` 送出，並讓區塊維持原樣
 - **AC9** — 動作（表格）：自己的追蹤播放清單提供 *Update contents…*、*Update contents from the start…*、*Edit tracked artists…*、*Stop tracking*，取代 0032 的；*Track artists…*、*Edit tracked artists…*、*Track in playlist…* 與 *New playlist…* 對加入的藝人寫入 `never`，並保留其他藝人的 since
 - **AC10** — 確認（表格）：有選取時按 `u` 與 0032 相同；沒有選取時以顯示的數量詢問 `a/s/n` 問題；`a` 先加入全部再改寫區塊；`s` 不送出 `AddToPlaylist`，只送出一次 `EditPlaylist`；`n`／`Esc` 不送出任何東西；改寫會重新讀取標頭，且只把被讀取的藝人移到取得日期（失敗的、沒有被要求的與新加入的保留它們的）；每種結果的訊息；`a` 與 `s` 關閉頁面並把它從歷程中移除
@@ -154,7 +155,7 @@ artist: 9320271 never Nico Collins
 | AC4 | `crates/api/tests/tracking.rs` :: `ac4_fetch_ranges`（表格，wiremock + 測試資料） | 每位藝人的時間範圍、翻到結尾、`range_start` | 存根在第一頁就停止 |
 | AC5 | `crates/api/src/library/pace.rs` :: `ac5_pacing`（假時鐘） | 進行中 ≤ 4、開始之間 250 ms | 存根讓每個請求同時開始 |
 | AC6 | `crates/api/src/library/pace.rs` :: `ac6_retry_waits`（表格）+ `crates/api/tests/tracking.rs` :: `ac6_rate_limited_artist` | 等待、上限、第 4 次拒絕、`5xx` | 存根從不重試 |
-| AC7 | `crates/api/tests/tracking.rs` :: `ac7_progress_reports` + `crates/app/src/player/runtime/tests.rs` :: `ac7_progress_forwarded` + `crates/core/src/ui/tracking/tests.rs` :: `ac7_progress_message` | 回報、限流、只給提出請求的客戶端、訊息列 | 沒有送出任何回報 |
+| AC7 | `crates/api/tests/tracking.rs` :: `ac7_progress_reports` + `crates/app/src/player/runtime/tests.rs` :: `ac7_progress_forwarded`、`ac7_update_beside_other_requests` + `crates/core/src/ui/tracking/tests.rs` :: `ac7_progress_message` | 回報、限流、只給提出請求的客戶端、不排隊、訊息列 | 沒有送出任何回報 |
 | AC8 | `crates/core/src/ui/tracking/tests.rs` :: `ac8_update_popup`（表格） | 列、按鍵、請求、一位藝人、from the start | 動作送出舊的請求 |
 | AC9 | `crates/core/src/ui/tracking/tests.rs` :: `ac9_actions_and_new_artists`（表格） | 動作；加入的藝人寫入 `never` | 舊的動作清單 |
 | AC10 | `crates/core/src/ui/tracking/tests.rs` :: `ac10_confirm_or_skip`（表格） | 問題、`a`、`s`、`n`、改寫、訊息 | 舊的 `y/n` 問題 |
