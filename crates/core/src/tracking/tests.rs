@@ -484,17 +484,33 @@ fn ac1_block_with_dates() {
         assert_eq!(parse(&rendered), (String::new(), Some(one)));
     }
 
-    // 0032's block: its since on every artist; rendered in the new format.
-    for (since, want) in [("2026-12-08", Some("2026-12-08")), ("never", None)] {
-        let old = format!("hi\n\n{NOTICE}\nsince: {since}\nartist: 1 A B\nartist: 2 Cee");
-        let want = dated(&[(1, want, "A B"), (2, want, "Cee")]);
-        let (text, got) = parse(&old);
-        assert_eq!(text, "hi");
-        assert_eq!(got.as_ref(), Some(&want), "{since}");
+    // Names that start like a since read as names.
+    for (line, name, since) in [
+        (
+            "artist: 1 2026-12-08 never young beach",
+            "never young beach",
+            Some("2026-12-08"),
+        ),
+        (
+            "artist: 1 never never young beach",
+            "never young beach",
+            None,
+        ),
+        ("artist: 1 never 2026-12-08 Remix", "2026-12-08 Remix", None),
+        (
+            "artist: 1 2026-12-08 2026-11-01",
+            "2026-11-01",
+            Some("2026-12-08"),
+        ),
+    ] {
+        let description = format!("{NOTICE}\n{line}");
+        let want = dated(&[(1, since, name)]);
         assert_eq!(
-            render(&text, &want).unwrap(),
-            format!("hi\n\n{NOTICE}\nartist: 1 {since} A B\nartist: 2 {since} Cee")
+            parse(&description),
+            (String::new(), Some(want.clone())),
+            "{line}"
         );
+        assert_eq!(parse(&render("", &want).unwrap()).1, Some(want), "{line}");
     }
 
     // Broken forms: the whole text, no block; the text before the notice.
@@ -523,6 +539,23 @@ fn ac1_block_with_dates() {
         (
             "since line after artists",
             "artist: 1 never A\nsince: never",
+        ),
+        (
+            "since line between artists",
+            "artist: 1 never A\nsince: never\nartist: 2 never B",
+        ),
+        // 0032's block is not read.
+        (
+            "0032 block with a date",
+            "since: 2026-12-08\nartist: 1 A B\nartist: 2 Cee",
+        ),
+        (
+            "0032 block with never",
+            "since: never\nartist: 1 A B\nartist: 2 Cee",
+        ),
+        (
+            "0032 block, name starting with never",
+            "since: never\nartist: 1 never young beach",
         ),
         // 0032's broken forms.
         ("old: bad date", "since: 2026-13-01\nartist: 1 A"),
