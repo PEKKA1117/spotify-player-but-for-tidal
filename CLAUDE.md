@@ -68,14 +68,14 @@ The primary session works as a **tech-lead**, following the `tech-lead` skill at
 
 - Stay in the primary session for a few-line or single-file mechanical edit and for architecture decisions; delegate anything larger to implementer subagents
 - Slice the work (files each slice may touch, parallel/serial, durability), confirm parallelism and its cap with the user, isolate each slice in its own git worktree and branch, brief one implementer per slice, then accept, integrate and clean up in the primary session
-- Tests, builds and lint run in the primary session, which reads their output itself
+- Verifying a returned slice is delegated to a separate **verifier** subagent on Opus (`model: opus`), never the slice's implementer and never a cheaper model; the primary session briefs it, reads its report and decides (ship, or back to the implementer). Tests, builds and lint for integration (after slices are merged) still run in the primary session, which reads their output itself
 
 It combines with SDD + TDD below as follows:
 
 - The spec is written (or updated) and **approved by the user in the primary session before slicing**. Slices map to the spec's acceptance criteria; every criterion belongs to exactly one slice
 - Every brief quotes the spec (or links it and quotes the criteria the slice owns), and splits verified facts from assumptions
 - Every brief's acceptance requires the red → green → refactor sequence, the failing-test output from the red step, and a clean run of every "Build & tooling" check
-- At acceptance the tech-lead verifies that the test was written first and fails without the change (revert the non-test part, or check out the red commit, and run it), that each owned criterion has a test, and that spec and code agree. A mismatch goes back to the same implementer
+- At acceptance the verifier, working read-only in the slice's worktree, checks that the test was written first and fails without the change (check out the red commit, or revert the non-test part, and run it), that each owned criterion has a test that asserts it, that spec and code agree, that the brief's file scope held, and that every "Build & tooling" check is clean, running them itself. It reports each item with the command and its output, and fixes nothing. The tech-lead rules on the report; a mismatch goes back to the same implementer. The verifier counts toward the parallel cap
 
 ## Development workflow: SDD + TDD
 
