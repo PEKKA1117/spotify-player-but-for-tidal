@@ -167,7 +167,7 @@ artist: 9320271 never Nico Collins
 <a id="crate-placement"></a>
 ## Crate 配置
 
-- `tidal-player-core::tracking`：`Tracking { artists: Vec<Tracked> }`、`Tracked { artist: ArtistRef, since: Option<Date> }`；`parse` 讀兩種格式，`render` 寫新格式；`Tracking::advanced`；`range_start(since, cap, fetched) -> Option<Date>`；`is_new(release, stream_start, range_start: Option<Date>, fetched)`
+- `tidal-player-core::tracking`：`Tracking { artists: Vec<Tracked> }`、`Tracked { artist: ArtistRef, since: Option<Date> }`；`parse` 只讀新格式（決策 13），`render` 寫新格式；`Tracking::advanced`；`range_start(since, cap, fetched) -> Option<Date>`；`is_new(release, stream_start, range_start: Option<Date>, fetched)`
 - `tidal-player-core::library`：`LibraryRequest::ArtistUpdates { uuid, artists: Vec<Tracked> }`；`Updates.range_start: Option<Date>`
 - `tidal-player-core::protocol`：`ServerMessage::LibraryProgress { id, done: u32, total: u32 }`
 - `tidal-player-api::library::pace`（新增）：節流器（進行中的上限、間隔、`429` 的等待）在時鐘接縫（seam）之後，以及純的等待規則（`Retry-After` 或退避的步驟）。Tidal 送出 `Retry-After` 時，`429` 錯誤會帶著它

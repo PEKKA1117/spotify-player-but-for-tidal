@@ -151,7 +151,7 @@ Checked by hand at acceptance, in tmux against the live API, on a throwaway play
 
 ## Crate placement
 
-- `tidal-player-core::tracking`: `Tracking { artists: Vec<Tracked> }`, `Tracked { artist: ArtistRef, since: Option<Date> }`; `parse` reads both forms, `render` writes the new one; `Tracking::advanced`; `range_start(since, cap, fetched) -> Option<Date>`; `is_new(release, stream_start, range_start: Option<Date>, fetched)`
+- `tidal-player-core::tracking`: `Tracking { artists: Vec<Tracked> }`, `Tracked { artist: ArtistRef, since: Option<Date> }`; `parse` reads the new form only (decision 13), `render` writes it; `Tracking::advanced`; `range_start(since, cap, fetched) -> Option<Date>`; `is_new(release, stream_start, range_start: Option<Date>, fetched)`
 - `tidal-player-core::library`: `LibraryRequest::ArtistUpdates { uuid, artists: Vec<Tracked> }`; `Updates.range_start: Option<Date>`
 - `tidal-player-core::protocol`: `ServerMessage::LibraryProgress { id, done: u32, total: u32 }`
 - `tidal-player-api::library::pace` (new): the pacer (in-flight limit, spacing, the `429` wait) behind a clock seam, and the pure wait rule (`Retry-After` or the backoff step). The `429` error carries `Retry-After` when Tidal sends one
