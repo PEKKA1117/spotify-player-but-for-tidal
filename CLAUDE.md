@@ -75,7 +75,7 @@ It combines with SDD + TDD below as follows:
 - The spec is written (or updated) and **approved by the user in the primary session before slicing**. Slices map to the spec's acceptance criteria; every criterion belongs to exactly one slice
 - Every brief quotes the spec (or links it and quotes the criteria the slice owns), and splits verified facts from assumptions
 - Every brief's acceptance requires the red → green → refactor sequence, the failing-test output from the red step, and a clean run of every "Build & tooling" check
-- At acceptance the verifier, working read-only in the slice's worktree, checks that the test was written first and fails without the change (check out the red commit, or revert the non-test part, and run it), that each owned criterion has a test that asserts it, that spec and code agree, that the brief's file scope held, and that every "Build & tooling" check is clean, running them itself. It reports each item with the command and its output, and fixes nothing. The tech-lead rules on the report; a mismatch goes back to the same implementer. The verifier counts toward the parallel cap
+- At acceptance the verifier, working read-only in the slice's worktree, checks that the test was written first and fails without the change (check out the red commit, or revert the non-test part, and run it), that each owned criterion has a test that asserts it, that spec and code agree, that the brief's file scope held, and that every "Build & tooling" check is clean, running them itself. It reports each item with the command and its output, and fixes nothing. The tech-lead rules on the report; a mismatch goes back to the same implementer. The verifier does NOT count toward the parallel cap
 
 ## Development workflow: SDD + TDD
 
