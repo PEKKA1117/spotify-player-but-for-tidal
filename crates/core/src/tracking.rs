@@ -135,8 +135,7 @@ pub fn is_new(
 /// since when it has one; else, with a `cap` in months, `fetched` minus the
 /// cap; else `None`, the whole catalogue.
 pub fn range_start(since: Option<Date>, cap: Option<u32>, fetched: Date) -> Option<Date> {
-    let _ = since; // red stub
-    Some(fetched.minus_months(cap.unwrap_or(0)))
+    since.or_else(|| cap.map(|months| fetched.minus_months(months)))
 }
 
 /// The most artists a playlist tracks.
@@ -165,10 +164,18 @@ impl Tracking {
     /// since; IDs not tracked are ignored (spec 0034 AC2).
     pub fn advanced(&self, read: &[u64], fetched: Date) -> Tracking {
         Tracking {
-            artists: {
-                let _ = (read, fetched); // red stub
-                self.artists.clone()
-            },
+            artists: self
+                .artists
+                .iter()
+                .map(|t| Tracked {
+                    artist: t.artist.clone(),
+                    since: if read.contains(&t.artist.id) {
+                        Some(fetched)
+                    } else {
+                        t.since
+                    },
+                })
+                .collect(),
         }
     }
 }
@@ -257,7 +264,19 @@ fn parse_block(block: &str) -> Option<Tracking> {
             })
             .collect::<Option<Vec<_>>>()?
     } else {
-        return None; // red stub: the new form is not read yet
+        lines
+            .map(|line| {
+                let (id, rest) = split_id(line.strip_prefix("artist:")?.trim())?;
+                let (since, name) = rest.split_once(' ').unwrap_or((rest, ""));
+                Some(Tracked {
+                    artist: ArtistRef {
+                        id,
+                        name: name.trim().to_owned(),
+                    },
+                    since: parse_since(since)?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?
     };
     (!artists.is_empty()).then_some(Tracking { artists })
 }

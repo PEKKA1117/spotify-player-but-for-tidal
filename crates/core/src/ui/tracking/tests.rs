@@ -77,6 +77,23 @@ fn description(user: &str, since: Option<&str>, artists: &[(u64, &str)]) -> Stri
     .unwrap()
 }
 
+/// A block with its own since on every artist.
+fn description_dated(user: &str, artists: &[(u64, Option<&str>, &str)]) -> String {
+    render(
+        user,
+        &Tracking {
+            artists: artists
+                .iter()
+                .map(|(i, since, n)| Tracked {
+                    artist: artist(*i, n),
+                    since: since.map(day),
+                })
+                .collect(),
+        },
+    )
+    .unwrap()
+}
+
 /// The length of a name that makes a one-artist block exactly fill the
 /// 4000 characters, so one more artist passes the limit.
 fn filling() -> usize {
@@ -359,7 +376,8 @@ fn ac6_tracked_artists_popup() {
     assert_eq!((uuid.as_str(), title), ("p1", &None));
     assert_eq!(
         description_sent(&request),
-        description("Mine", Some("2026-11-01"), &[(2, "Bo"), (3, "Cy")])
+        // Bo keeps its day; Cy, added by the save, starts at `never`.
+        description_dated("Mine", &[(2, Some("2026-11-01"), "Bo"), (3, None, "Cy")])
     );
     assert!(state.popup.is_none());
 
@@ -389,7 +407,7 @@ fn ac6_tracked_artists_popup() {
         "Stop tracking artists in Weekly? Its update date is forgotten. (y/n)"
     );
 
-    // *Track artists…* on a playlist that is not tracking: `since: never`
+    // *Track artists…* on a playlist that is not tracking: `never`
     // (and the user's text kept).
     let mut state = on_library();
     let plain = playlist(true, Some("Just words".into()));
@@ -572,17 +590,20 @@ fn ac7_track_in_playlist() {
     );
     // (The picker's rows are a Window; the message comes with the write.)
 
-    // A tracking one gets the artist appended, `since:` kept.
+    // A tracking one gets the artist appended at `never`, the others' kept.
     let mut state = on_library();
     open_picker(&mut state);
     press(&mut state, &[Key::Down, Key::Down]);
     let (id, request) = only(&press(&mut state, &[Key::Enter]));
     assert_eq!(
         description_sent(&request),
-        description(
+        description_dated(
             "Mine",
-            Some("2026-11-01"),
-            &[(1, "Ann"), (2, "Bo"), (3, "Cy")]
+            &[
+                (1, Some("2026-11-01"), "Ann"),
+                (2, Some("2026-11-01"), "Bo"),
+                (3, None, "Cy")
+            ]
         )
     );
     reply(&mut state, id, Ok(LibraryResponse::Done));
@@ -945,8 +966,8 @@ fn ac10_confirm_update() {
         request,
         LibraryRequest::Page(crate::library::PageRequest::Playlist("p1".into()))
     );
-    // ... and the block rewritten from what it holds now, `since:` moved
-    // to the fetched day.
+    // ... and the block rewritten from what it holds now, the read
+    // artists' sinces moved to the fetched day.
     let now = description(
         "Edited elsewhere",
         Some("2026-11-01"),
@@ -956,10 +977,14 @@ fn ac10_confirm_update() {
     let (edit_id, request) = only(&effects);
     assert_eq!(
         description_sent(&request),
-        description(
+        // Eve was added meanwhile: she keeps hers (spec 0034).
+        description_dated(
             "Edited elsewhere",
-            Some("2026-12-08"),
-            &[(1, "Ann"), (2, "Bo"), (5, "Eve")]
+            &[
+                (1, Some("2026-12-08"), "Ann"),
+                (2, Some("2026-12-08"), "Bo"),
+                (5, Some("2026-11-01"), "Eve")
+            ]
         )
     );
     let before = state.history.len();

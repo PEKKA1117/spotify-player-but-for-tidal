@@ -573,7 +573,8 @@ fn ac2_advanced() {
         (3, Some("2026-01-02"), "C"),
     ]);
     // (what, read, want sinces in the block's order)
-    let cases: [(&str, &[u64], [Option<&str>; 3]); 6] = [
+    type Case<'a> = (&'a str, &'a [u64], [Option<&'a str>; 3]);
+    let cases: [Case; 6] = [
         (
             "one read",
             &[1],

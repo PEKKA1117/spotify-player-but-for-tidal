@@ -194,3 +194,9 @@ Answered by the user on 2026-12-15, while designing #130:
 - Pacing or retrying any request other than an update
 - Cancelling an update that is running
 - A setting for the pacing
+
+## Implementation notes
+
+- S1 reads 0032's block with a `since:` line by checking each `artist:` line's name: if its first word is a real day or `never`, the block is broken (a `since:` line with dated artists, or a mixed block). A 0032 artist whose name starts with such a word is therefore refused too.
+- The *New tracks* page's header (`Header::NewTracks`) carries the IDs of the artists the update read (asked, not failed); `ConfirmUpdate`'s rewrite passes them to `Tracking::advanced`, so artists added or not asked keep their since.
+- Until S2 the library client still takes `first_months: u32` and gives every `never` artist `fetched - first_months`, so `Updates.range_start` is always `Some` there.
