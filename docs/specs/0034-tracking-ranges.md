@@ -36,8 +36,8 @@ artist: 9320271 never Nico Collins
 
 - **The notice line** is 0032's, unchanged
 - **`artist:` lines**, one per tracked artist and at least one: the artist's ID, a space, the artist's **since** (`YYYY-MM-DD`, the fetched day of the last update confirmed or skipped for this artist, or `never`), a space, and the name. There is no `since:` line
-- **0032's block** (a `since:` line after the notice, `artist: <id> <name>` lines) is still read: its `since:` becomes every artist's since. Every write uses the new format, so a block moves to it the first time it is written
-- **Broken** as in 0032, plus: an `artist:` line whose second field is neither a real calendar day nor `never`; a `since:` line in a block whose `artist:` lines carry dates; a block mixing the two forms
+- **0032's block is not read** (decision 13): a block with a `since:` line, or with an `artist:` line without a since, is broken, so its playlist is not tracking and its whole description is shown as text. *Track artists…* replaces it, as it replaces any broken block (0032)
+- **Broken** as in 0032 (less its `since:` rules), plus: an `artist:` line whose second field is neither a real calendar day nor `never`; any `since:` line
 - **Limits**: 0032's (50 artists, 4000 characters of the whole description as written)
 - **New artists start at `never`**: *Track artists…*, *Edit tracked artists…*, *Track in playlist…* and its *New playlist…* write `never` for every artist they add and keep the since of artists already tracked
 
@@ -99,7 +99,7 @@ Only an update is paced; every other request is as before.
 
 ## Acceptance criteria
 
-- **AC1** — The block (`tracking::parse`, `render`, `user_text`, table): the example above round-trips; an artist at `never` and at a date; 0032's block read with its `since:` on every artist (a date and `never`), and rendered in the new format; each new broken form (a bad since, `2026-02-30`, a missing since with a name, a `since:` line with dated artists, a mixed block) gives the whole text and `None`; 0032's broken forms still broken; the limits at 50/51 artists and 4000/4001 characters with dated lines
+- **AC1** — The block (`tracking::parse`, `render`, `user_text`, table): the example above round-trips; an artist at `never` and at a date; each new broken form (a bad since, `2026-02-30`, a missing since with a name, 0032's block with a date and with `never`, a `since:` line anywhere) gives the whole text and `None` from `parse` and the text before the notice from `user_text`; 0032's other broken forms (an `artist:` without an ID, no artist, an extra line, a line after) still broken; an artist whose name starts with `never` or a date reads as that name; the limits at 50/51 artists and 4000/4001 characters with dated lines
 - **AC2** — Advancing (`Tracking::advanced(read, fetched)`, table): the read artists' since becomes `fetched`; others keep theirs, `never` included; an ID in `read` that is not tracked is ignored; order and names unchanged
 - **AC3** — Ranges (`tracking::range_start(since, cap, fetched)` and `is_new` with `Option<Date>`, table): a date gives itself, cap or not; `never` without a cap gives `None`; `never` with a cap gives `fetched` minus the cap; `is_new` with `None` accepts a release of any `releaseDate` whose `streamStartDate` is not after the fetched day, and still refuses one without `releaseDate`
 - **AC4** — Fetching (`tidal-player-api`, recorded fixtures): each artist is read over its own range; an artist with `None` pages every list to its end (a page shorter than 50 or reaching the total) and asks every release's tracks; with a cap it stops as 0032; `Updates.range_start` is the earliest range start, `None` when one is unbounded; only the asked artists are read
@@ -115,8 +115,7 @@ Only an update is paced; every other request is as before.
 
 ## Edge cases & errors
 
-- **A playlist tracked with 0032 and never confirmed** (`since: never`): all its artists are read over their whole catalogue at the next update (or `tracking_first_months` if set). Release notes say so
-- **An old block with a date**: every artist keeps that date; nothing is re-offered
+- **A playlist tracked with 0032**: after the upgrade it is not tracking; its description shows the old block as text, and *Track artists…* (the old artists are not pre-checked) writes a new block at `never`. Release notes say so, and how to start again
 - **A big first update**: a few hundred requests at 4 a second takes minutes. Progress shows it is working; other keys keep working; leaving the page does not stop it (0032). The answer opens the page whenever it comes
 - **The connection drops during a long update**: as 0032, the update is forgotten and its page never opens; the block is unchanged
 - **The same release in two artists' ranges**: fetched once (0032), counted once in `total`
@@ -134,7 +133,7 @@ Each test is named after its criterion. Red is a failing assertion against stub 
 
 | AC | Test (file :: name) | What it asserts | Expected red |
 |----|---------------------|-----------------|--------------|
-| AC1 | `crates/core/src/tracking/tests.rs` :: `ac1_block_with_dates` (table) | round trip, 0032's block, new broken forms, limits | stub reads no dated `artist:` line |
+| AC1 | `crates/core/src/tracking/tests.rs` :: `ac1_block_with_dates` (table) | round trip, broken forms (0032's block among them), limits | stub reads no dated `artist:` line |
 | AC2 | `crates/core/src/tracking/tests.rs` :: `ac2_advanced` (table) | only read artists move | stub returns its input |
 | AC3 | `crates/core/src/tracking/tests.rs` :: `ac3_artist_range` (table) | date, `never`, cap; `is_new` with `None` | stub always gives the cap's date |
 | AC4 | `crates/api/tests/tracking.rs` :: `ac4_fetch_ranges` (table, wiremock + fixtures) | per-artist ranges, paging to the end, `range_start` | stub stops at the first page |
@@ -186,6 +185,7 @@ Answered by the user on 2026-12-15, while designing #130:
 10. **A failed artist keeps its since**; the others move. *(Lost: 0032's shared move, which skips the failed artist's days)*
 11. **The spec**: a new spec that names what it replaces in 0032, rather than rewriting 0032, which stays the record of v1.5.7
 12. **Order with #126**: this spec lands first; 0033 is then revised to its block, request and per-artist dates before the CLI is implemented
+13. **No compatibility with 0032's block** (the user, 2026-12-15, after S1's verifier found that reading it misread artist names starting with `never`): a 0032 block is broken, and the playlist is tracked again by hand. *(Lost: reading it with its `since:` on every artist, telling the forms apart by the name's first word or by the `since:` line's place)*
 
 ## Out of scope
 
@@ -197,6 +197,5 @@ Answered by the user on 2026-12-15, while designing #130:
 
 ## Implementation notes
 
-- S1 reads 0032's block with a `since:` line by checking each `artist:` line's name: if its first word is a real day or `never`, the block is broken (a `since:` line with dated artists, or a mixed block). A 0032 artist whose name starts with such a word is therefore refused too.
 - The *New tracks* page's header (`Header::NewTracks`) carries the IDs of the artists the update read (asked, not failed); `ConfirmUpdate`'s rewrite passes them to `Tracking::advanced`, so artists added or not asked keep their since.
 - Until S2 the library client still takes `first_months: u32` and gives every `never` artist `fetched - first_months`, so `Updates.range_start` is always `Some` there.

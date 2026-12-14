@@ -40,8 +40,8 @@ artist: 9320271 never Nico Collins
 
 - **提示行**與 0032 相同，不變
 - **`artist:` 行**，每位被追蹤的藝人一行，至少一行：藝人的 ID、一個空格、該藝人的 **since**（`YYYY-MM-DD`，為這位藝人上次確認或略過的更新的取得日期，或 `never`）、一個空格，以及名稱。沒有 `since:` 行
-- **0032 的區塊**（提示行之後有一行 `since:`，接著是 `artist: <id> <name>` 行）仍然讀得懂：它的 `since:` 成為每位藝人的 since。每次寫入都使用新格式，所以區塊在第一次被寫入時就轉成新格式
-- **損壞**的情況與 0032 相同，另外加上：第二個欄位既不是真實存在的日期也不是 `never` 的 `artist:` 行；`artist:` 行已帶日期的區塊中又有 `since:` 行；兩種格式混用的區塊
+- **不讀取 0032 的區塊**（決策 13）：有 `since:` 行的區塊，或有不帶 since 的 `artist:` 行的區塊，都是損壞的，所以它的播放清單不在追蹤中，整份描述顯示為文字。*Track artists…* 會取代它，就像取代任何損壞的區塊一樣（0032）
+- **損壞**的情況與 0032 相同（但去掉它關於 `since:` 的規則），另外加上：第二個欄位既不是真實存在的日期也不是 `never` 的 `artist:` 行；任何 `since:` 行
 - **上限**：沿用 0032 的（50 位藝人，整份寫出的描述最多 4000 個字元）
 - **新藝人從 `never` 開始**：*Track artists…*、*Edit tracked artists…*、*Track in playlist…* 與它的 *New playlist…* 對它們加入的每位藝人寫入 `never`，並保留已被追蹤藝人的 since
 
@@ -112,7 +112,7 @@ artist: 9320271 never Nico Collins
 <a id="acceptance-criteria"></a>
 ## 驗收條件
 
-- **AC1** — 區塊（`tracking::parse`、`render`、`user_text`，表格）：上面的範例可來回轉換；處於 `never` 與處於日期的藝人；0032 的區塊讀入時，它的 `since:` 套用在每位藝人上（日期與 `never`），並以新格式繪出；每種新的損壞形式（錯誤的 since、`2026-02-30`、有名稱但缺少 since、`since:` 行加上有日期的藝人、混合的區塊）在 `parse` 中都給出整份文字與 `None`；0032 的損壞形式仍是損壞；帶日期的行在 50/51 位藝人與 4000/4001 個字元的上限
+- **AC1** — 區塊（`tracking::parse`、`render`、`user_text`，表格）：上面的範例可來回轉換；處於 `never` 與處於日期的藝人；每種新的損壞形式（錯誤的 since、`2026-02-30`、有名稱但缺少 since、帶日期與帶 `never` 的 0032 區塊、任何位置的 `since:` 行）在 `parse` 中給出整份文字與 `None`，在 `user_text` 中給出提示行之前的文字；0032 的其他損壞形式（沒有 ID 的 `artist:`、沒有藝人、多出的一行、之後的一行）仍是損壞；名稱以 `never` 或日期開頭的藝人照該名稱讀取；帶日期的行在 50/51 位藝人與 4000/4001 個字元的上限
 - **AC2** — 推進（`Tracking::advanced(read, fetched)`，表格）：被讀取的藝人的 since 變成 `fetched`；其他藝人保留它們的，包含 `never`；在 `read` 中但未被追蹤的 ID 被忽略；順序與名稱不變
 - **AC3** — 時間範圍（`tracking::range_start(since, cap, fetched)` 與帶 `Option<Date>` 的 `is_new`，表格）：日期給出它自己，不論有沒有上限；沒有上限的 `never` 給出 `None`；有上限的 `never` 給出 `fetched` 減去上限；`None` 的 `is_new` 接受任何 `releaseDate` 的發行項目，只要它的 `streamStartDate` 不晚於取得日期，且仍拒絕沒有 `releaseDate` 的
 - **AC4** — 取得（`tidal-player-api`，錄製的測試資料）：每位藝人以它自己的時間範圍讀取；`None` 的藝人把每份清單翻到結尾（一個少於 50 筆的頁面，或已達總數），並請求每個發行項目的曲目；有上限時如 0032 一樣停止；`Updates.range_start` 是最早的時間範圍起點，當有任何一位沒有下限時為 `None`；只讀取被要求的藝人
@@ -129,8 +129,7 @@ artist: 9320271 never Nico Collins
 <a id="edge-cases--errors"></a>
 ## 邊界情況與錯誤
 
-- **以 0032 追蹤、從未確認過的播放清單**（`since: never`）：它的所有藝人在下次更新時會讀取整份作品（若設了 `tracking_first_months` 則依它）。發行說明會這麼說明
-- **帶日期的舊區塊**：每位藝人保留那個日期；不會重新提供任何東西
+- **以 0032 追蹤的播放清單**：升級後它不在追蹤中；它的描述把舊區塊顯示為文字，*Track artists…*（舊的藝人不會預先勾選）會寫入一個 `never` 的新區塊。發行說明會這麼說明，並說明如何重新開始
 - **很大的首次更新**：以每秒 4 個計，數百個請求要花上幾分鐘。進度顯示它正在運作；其他按鍵仍可使用；離開頁面不會停止它（0032）。回應不論何時到來都會開啟頁面
 - **長時間更新中連線中斷**：如 0032，更新被遺忘，它的頁面不會開啟；區塊不變
 - **同一個發行項目在兩位藝人的時間範圍中**：只取得一次（0032），在 `total` 中只算一次
@@ -149,7 +148,7 @@ artist: 9320271 never Nico Collins
 
 | AC | 測試（檔案 :: 名稱） | 斷言 | 預期的紅燈失敗 |
 |----|---------------------|------|----------------|
-| AC1 | `crates/core/src/tracking/tests.rs` :: `ac1_block_with_dates`（表格） | 來回轉換、0032 的區塊、新的損壞形式、上限 | 存根讀不到帶日期的 `artist:` 行 |
+| AC1 | `crates/core/src/tracking/tests.rs` :: `ac1_block_with_dates`（表格） | 來回轉換、損壞形式（包括 0032 的區塊）、上限 | 存根讀不到帶日期的 `artist:` 行 |
 | AC2 | `crates/core/src/tracking/tests.rs` :: `ac2_advanced`（表格） | 只有被讀取的藝人移動 | 存根傳回它的輸入 |
 | AC3 | `crates/core/src/tracking/tests.rs` :: `ac3_artist_range`（表格） | 日期、`never`、上限；帶 `None` 的 `is_new` | 存根永遠給出上限的日期 |
 | AC4 | `crates/api/tests/tracking.rs` :: `ac4_fetch_ranges`（表格，wiremock + 測試資料） | 每位藝人的時間範圍、翻到結尾、`range_start` | 存根在第一頁就停止 |
@@ -204,6 +203,7 @@ artist: 9320271 never Nico Collins
 10. **失敗的藝人保留它的 since**；其他藝人移動。*（落選：0032 共用的移動，會略過失敗藝人的那幾天）*
 11. **規格**：寫一份新的規格，指名它取代 0032 的哪些部分，而不是改寫 0032，後者仍是 v1.5.7 的紀錄
 12. **與 #126 的順序**：本規格先實作；0033 隨後在 CLI 實作之前，依它的區塊、請求與每位藝人的日期修訂
+13. **不相容 0032 的區塊**（使用者，2026-12-15，在 S1 的驗收者發現讀取它會誤讀以 `never` 開頭的藝人名稱之後）：0032 的區塊是損壞的，播放清單要手動重新追蹤。*（落選：讀取它並把 `since:` 套用到每位藝人，以名稱的第一個字或 `since:` 行的位置分辨兩種格式）*
 
 <a id="out-of-scope"></a>
 ## 不在範圍內
@@ -213,3 +213,9 @@ artist: 9320271 never Nico Collins
 - 對更新以外的任何請求節流或重試
 - 取消正在執行的更新
 - 節流的設定
+
+<a id="implementation-notes"></a>
+## 實作備註
+
+- *New tracks* 頁面的標頭（`Header::NewTracks`）帶有這次更新讀取到的藝人 ID（被要求且沒有失敗的）；`ConfirmUpdate` 的改寫把它們傳給 `Tracking::advanced`，所以新加入或沒有被要求的藝人保留它們的 since。
+- 在 S2 之前，音樂庫客戶端仍接受 `first_months: u32`，並給每位 `never` 的藝人 `fetched - first_months`，所以那時 `Updates.range_start` 一定是 `Some`。
