@@ -255,12 +255,8 @@ impl LibraryClient {
                 self.set_playlist_public(&uuid, public).await?;
                 Ok(LibraryResponse::Done)
             }
-            LibraryRequest::ArtistUpdates {
-                uuid,
-                artists,
-                since,
-            } => self
-                .artist_updates(&uuid, &artists, since, hidden_words, first_months)
+            LibraryRequest::ArtistUpdates { uuid, artists } => self
+                .artist_updates(&uuid, &artists, hidden_words, first_months)
                 .await
                 .map(LibraryResponse::Updates),
         }

@@ -13,7 +13,7 @@ use tidal_player_api::auth::{
 use tidal_player_api::library::LibraryClient;
 use tidal_player_core::ArtistRef;
 use tidal_player_core::library::{DEFAULT_HIDDEN_VERSIONS, LibraryRequest, LibraryResponse};
-use tidal_player_core::tracking::Date;
+use tidal_player_core::tracking::{Date, Tracked};
 use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
@@ -269,6 +269,14 @@ async fn client_for(server: &MockServer) -> LibraryClient {
     let clock = Arc::new(ManualClock::new(t0()));
     let auth = Authenticator::new(config, store, session(), clock).unwrap();
     LibraryClient::new(Arc::new(auth))
+}
+
+/// Every artist at the same `since`.
+fn tracked(ids: &[u64], since: Option<Date>) -> Vec<Tracked> {
+    refs(ids)
+        .into_iter()
+        .map(|artist| Tracked { artist, since })
+        .collect()
 }
 
 fn refs(ids: &[u64]) -> Vec<ArtistRef> {
@@ -772,8 +780,7 @@ async fn ac4_fetch_updates() {
         let client = client_for(&server).await;
         let request = LibraryRequest::ArtistUpdates {
             uuid: UUID.to_owned(),
-            artists: refs(&case.artists),
-            since: case.since.map(date),
+            artists: tracked(&case.artists, case.since.map(date)),
         };
         let got = client
             .request(request, 100, &words(), case.first_months)
@@ -789,7 +796,7 @@ async fn ac4_fetch_updates() {
                 );
                 assert_eq!(
                     updates.range_start,
-                    date(want.range_start),
+                    Some(date(want.range_start)),
                     "{}: range",
                     case.name
                 );
@@ -867,8 +874,7 @@ async fn ac4_artists_in_parallel_at_most_four() {
     let client = client_for(&server).await;
     let request = LibraryRequest::ArtistUpdates {
         uuid: UUID.to_owned(),
-        artists: refs(&ids),
-        since: None,
+        artists: tracked(&ids, None),
     };
     let got = client.request(request, 100, &words(), 3).await.unwrap();
     let LibraryResponse::Updates(updates) = got else {

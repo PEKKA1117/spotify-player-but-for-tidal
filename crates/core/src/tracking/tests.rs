@@ -1,4 +1,4 @@
-//! Spec 0032 AC1–AC3.
+//! Specs 0032 AC1–AC3 and 0034 AC1–AC3.
 
 use std::time::Duration;
 
@@ -18,10 +18,16 @@ fn artist(id: u64, name: &str) -> ArtistRef {
 
 const NOTICE: &str = "[tidal-player] New tracks by the artists below are added by tidal-player. Edit them there, not here.";
 
+/// Every artist at the same since.
 fn tracking(since: Option<&str>, artists: &[(u64, &str)]) -> Tracking {
     Tracking {
-        since: since.map(d),
-        artists: artists.iter().map(|(i, n)| artist(*i, n)).collect(),
+        artists: artists
+            .iter()
+            .map(|(i, n)| Tracked {
+                artist: artist(*i, n),
+                since: since.map(d),
+            })
+            .collect(),
     }
 }
 
@@ -34,7 +40,7 @@ fn ac1_state_block() {
         &[(5003258, "TryHardNinja"), (9320271, "Nico Collins")],
     );
     let block = format!(
-        "{NOTICE}\nsince: 2026-12-08\nartist: 5003258 TryHardNinja\nartist: 9320271 Nico Collins"
+        "{NOTICE}\nartist: 5003258 2026-12-08 TryHardNinja\nartist: 9320271 2026-12-08 Nico Collins"
     );
 
     // (description, user text, tracking)
@@ -49,14 +55,14 @@ fn ac1_state_block() {
         (block.clone(), String::new(), two.clone()),
         // `since: never`.
         (
-            format!("x\n\n{NOTICE}\nsince: never\nartist: 1 A"),
+            format!("x\n\n{NOTICE}\nartist: 1 never A"),
             "x".into(),
             tracking(None, &[(1, "A")]),
         ),
         // Names with spaces, punctuation and CJK.
         (
             format!(
-                "{NOTICE}\nsince: 2026-01-02\nartist: 7 Mori  Calliope: (Ⅱ) & Co.\nartist: 8 宇多田ヒカル"
+                "{NOTICE}\nartist: 7 2026-01-02 Mori  Calliope: (Ⅱ) & Co.\nartist: 8 2026-01-02 宇多田ヒカル"
             ),
             String::new(),
             tracking(
@@ -66,21 +72,19 @@ fn ac1_state_block() {
         ),
         // CRLF and trailing spaces.
         (
-            format!("hello\r\n\r\n{NOTICE}  \r\nsince: 2026-12-08  \r\nartist: 5 Five   \r\n"),
+            format!("hello\r\n\r\n{NOTICE}  \r\nartist: 5 2026-12-08 Five   \r\n"),
             "hello".into(),
             tracking(Some("2026-12-08"), &[(5, "Five")]),
         ),
         // The last of two notice lines starts the block.
         (
-            format!(
-                "a\n\n{NOTICE}\nsince: never\nartist: 1 Old\n\n{NOTICE}\nsince: 2026-02-03\nartist: 2 New"
-            ),
-            format!("a\n\n{NOTICE}\nsince: never\nartist: 1 Old"),
+            format!("a\n\n{NOTICE}\nartist: 1 never Old\n\n{NOTICE}\nartist: 2 2026-02-03 New"),
+            format!("a\n\n{NOTICE}\nartist: 1 never Old"),
             tracking(Some("2026-02-03"), &[(2, "New")]),
         ),
         // Multi-line user's text is kept as written.
         (
-            format!("one\n\ntwo\n\n{NOTICE}\nsince: never\nartist: 1 A"),
+            format!("one\n\ntwo\n\n{NOTICE}\nartist: 1 never A"),
             "one\n\ntwo".into(),
             tracking(None, &[(1, "A")]),
         ),
@@ -107,31 +111,27 @@ fn ac1_state_block() {
 
     // Broken forms: the whole text, no block, the text before the notice.
     let broken: Vec<(&str, String)> = vec![
-        ("no since", format!("t\n\n{NOTICE}\nartist: 1 A")),
+        ("no artist", format!("t\n\n{NOTICE}")),
         (
             "misspelt since",
             format!("t\n\n{NOTICE}\nsicne: 2026-01-01\nartist: 1 A"),
         ),
-        (
-            "bad date",
-            format!("t\n\n{NOTICE}\nsince: 2026-13-01\nartist: 1 A"),
-        ),
+        ("bad date", format!("t\n\n{NOTICE}\nartist: 1 2026-13-01 A")),
         (
             "impossible day",
-            format!("t\n\n{NOTICE}\nsince: 2026-02-30\nartist: 1 A"),
+            format!("t\n\n{NOTICE}\nartist: 1 2026-02-30 A"),
         ),
         (
             "artist without id",
-            format!("t\n\n{NOTICE}\nsince: never\nartist: Nico"),
+            format!("t\n\n{NOTICE}\nartist: never Nico"),
         ),
-        ("no artist", format!("t\n\n{NOTICE}\nsince: never")),
         (
             "extra line",
-            format!("t\n\n{NOTICE}\nsince: never\nhello\nartist: 1 A"),
+            format!("t\n\n{NOTICE}\nhello\nartist: 1 never A"),
         ),
         (
             "line after",
-            format!("t\n\n{NOTICE}\nsince: never\nartist: 1 A\nmore text"),
+            format!("t\n\n{NOTICE}\nartist: 1 never A\nmore text"),
         ),
     ];
     for (what, description) in &broken {
@@ -148,8 +148,12 @@ fn ac1_state_block() {
 
     // Limits: 51 artists and 4001 characters refused, 50 and 4000 not.
     let many = |n: u64| Tracking {
-        since: None,
-        artists: (1..=n).map(|i| artist(i, "A")).collect(),
+        artists: (1..=n)
+            .map(|i| Tracked {
+                artist: artist(i, "A"),
+                since: None,
+            })
+            .collect(),
     };
     assert_eq!(render("", &many(51)), Err(TooLong::Artists));
     assert!(render("", &many(50)).is_ok());
@@ -224,7 +228,7 @@ fn ac2_dates() {
     }
 
     // is_new(release, stream_start, range_start, fetched)
-    let range = d("2026-09-08");
+    let range = Some(d("2026-09-08"));
     let fetched = d("2026-12-08");
     let cases = [
         ("first day", Some("2026-09-08"), Some("2026-09-08"), true),
@@ -430,4 +434,273 @@ fn ac2_date_on_the_wire() {
     ] {
         assert!(serde_json::from_str::<Date>(bad).is_err(), "{bad}");
     }
+}
+
+// ---- 0034 AC1: a block with a since on every artist ----
+
+/// `(id, since, name)`, `since` as the block writes it.
+fn dated(artists: &[(u64, Option<&str>, &str)]) -> Tracking {
+    Tracking {
+        artists: artists
+            .iter()
+            .map(|(i, s, n)| Tracked {
+                artist: artist(*i, n),
+                since: s.map(d),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn ac1_block_with_dates() {
+    let example = dated(&[
+        (5003258, Some("2026-12-08"), "TryHardNinja"),
+        (9320271, None, "Nico Collins"),
+    ]);
+    let block = format!(
+        "{NOTICE}\nartist: 5003258 2026-12-08 TryHardNinja\nartist: 9320271 never Nico Collins"
+    );
+    let described = format!("Songs I like from these artists.\n\n{block}");
+
+    // The example, byte for byte, both ways.
+    assert_eq!(
+        parse(&described),
+        (
+            "Songs I like from these artists.".to_owned(),
+            Some(example.clone())
+        )
+    );
+    assert_eq!(
+        render("Songs I like from these artists.", &example).as_deref(),
+        Ok(&*described)
+    );
+    // An artist at `never` and at a date, alone.
+    for (text, one) in [
+        ("never", dated(&[(1, None, "A")])),
+        ("2026-12-08", dated(&[(1, Some("2026-12-08"), "A")])),
+    ] {
+        let rendered = render("", &one).unwrap();
+        assert_eq!(rendered, format!("{NOTICE}\nartist: 1 {text} A"));
+        assert_eq!(parse(&rendered), (String::new(), Some(one)));
+    }
+
+    // 0032's block: its since on every artist; rendered in the new format.
+    for (since, want) in [("2026-12-08", Some("2026-12-08")), ("never", None)] {
+        let old = format!("hi\n\n{NOTICE}\nsince: {since}\nartist: 1 A B\nartist: 2 Cee");
+        let want = dated(&[(1, want, "A B"), (2, want, "Cee")]);
+        let (text, got) = parse(&old);
+        assert_eq!(text, "hi");
+        assert_eq!(got.as_ref(), Some(&want), "{since}");
+        assert_eq!(
+            render(&text, &want).unwrap(),
+            format!("hi\n\n{NOTICE}\nartist: 1 {since} A B\nartist: 2 {since} Cee")
+        );
+    }
+
+    // Broken forms: the whole text, no block; the text before the notice.
+    let broken = [
+        ("bad since", "artist: 1 someday A"),
+        ("bad month", "artist: 1 2026-13-01 A"),
+        ("impossible day", "artist: 1 2026-02-30 A"),
+        ("missing since with a name", "artist: 1 Nico"),
+        ("missing since, no name", "artist: 1"),
+        (
+            "since line with dated artists",
+            "since: never\nartist: 1 2026-01-01 A",
+        ),
+        (
+            "since line with never artists",
+            "since: 2026-01-01\nartist: 1 never A",
+        ),
+        (
+            "mixed, undated after dated",
+            "artist: 1 never A\nartist: 2 B",
+        ),
+        (
+            "mixed, old line after new",
+            "since: never\nartist: 1 A\nartist: 2 2026-01-01 B",
+        ),
+        (
+            "since line after artists",
+            "artist: 1 never A\nsince: never",
+        ),
+        // 0032's broken forms.
+        ("old: bad date", "since: 2026-13-01\nartist: 1 A"),
+        ("old: impossible day", "since: 2026-02-30\nartist: 1 A"),
+        ("old: misspelt since", "sicne: never\nartist: 1 A"),
+        ("old: artist without id", "since: never\nartist: Nico"),
+        ("old: no artist", "since: never"),
+        ("old: extra line", "since: never\nhello\nartist: 1 A"),
+        ("old: line after", "since: never\nartist: 1 A\nmore text"),
+        ("no artist", ""),
+    ];
+    for (what, body) in broken {
+        let description = format!("t\n\n{NOTICE}\n{body}");
+        assert_eq!(parse(&description), (description.clone(), None), "{what}");
+        assert_eq!(user_text(&description), "t", "{what}: user text");
+    }
+
+    // Limits with dated lines: 51 artists and 4001 characters refused.
+    let many = |n: u64| Tracking {
+        artists: (1..=n)
+            .map(|i| Tracked {
+                artist: artist(i, "A"),
+                since: Some(d("2026-12-08")),
+            })
+            .collect(),
+    };
+    assert_eq!(render("", &many(51)), Err(TooLong::Artists));
+    let fifty = render("", &many(50)).expect("50 artists");
+    assert_eq!(parse(&fifty), (String::new(), Some(many(50))));
+    let one = dated(&[(1, Some("2026-12-08"), "A")]);
+    let fixed = render("", &one).unwrap();
+    let pad = |chars: usize| "あ".repeat(chars - fixed.chars().count() - 2);
+    let at = |chars: usize| render(&pad(chars), &one);
+    let ok4000 = at(4000).expect("exactly 4000 characters");
+    assert_eq!(ok4000.chars().count(), 4000);
+    assert_eq!(parse(&ok4000).1, Some(one.clone()));
+    assert_eq!(at(4001), Err(TooLong::Characters));
+}
+
+// ---- 0034 AC2 ----
+
+#[test]
+fn ac2_advanced() {
+    let fetched = d("2026-12-15");
+    let block = dated(&[
+        (1, Some("2026-12-08"), "A"),
+        (2, None, "B"),
+        (3, Some("2026-01-02"), "C"),
+    ]);
+    // (what, read, want sinces in the block's order)
+    let cases: [(&str, &[u64], [Option<&str>; 3]); 6] = [
+        (
+            "one read",
+            &[1],
+            [Some("2026-12-15"), None, Some("2026-01-02")],
+        ),
+        (
+            "never moves to the day",
+            &[2],
+            [Some("2026-12-08"), Some("2026-12-15"), Some("2026-01-02")],
+        ),
+        (
+            "all read",
+            &[3, 1, 2],
+            [Some("2026-12-15"), Some("2026-12-15"), Some("2026-12-15")],
+        ),
+        (
+            "none read",
+            &[],
+            [Some("2026-12-08"), None, Some("2026-01-02")],
+        ),
+        (
+            "an untracked ID is ignored",
+            &[9, 1],
+            [Some("2026-12-15"), None, Some("2026-01-02")],
+        ),
+        (
+            "only untracked IDs",
+            &[7, 8],
+            [Some("2026-12-08"), None, Some("2026-01-02")],
+        ),
+    ];
+    for (what, read, sinces) in cases {
+        let got = block.advanced(read, fetched);
+        let want = dated(&[
+            (1, sinces[0], "A"),
+            (2, sinces[1], "B"),
+            (3, sinces[2], "C"),
+        ]);
+        assert_eq!(got, want, "{what}");
+    }
+    // The block itself is unchanged.
+    assert_eq!(block.artists[1].since, None);
+}
+
+// ---- 0034 AC3 ----
+
+#[test]
+fn ac3_artist_range() {
+    let fetched = d("2026-12-15");
+    // (what, since, cap, want)
+    let cases = [
+        (
+            "a date, no cap",
+            Some("2026-12-08"),
+            None,
+            Some("2026-12-08"),
+        ),
+        (
+            "a date, a cap",
+            Some("2026-12-08"),
+            Some(3),
+            Some("2026-12-08"),
+        ),
+        (
+            "an old date, a cap",
+            Some("2020-01-01"),
+            Some(3),
+            Some("2020-01-01"),
+        ),
+        ("never, no cap", None, None, None),
+        ("never, a cap", None, Some(3), Some("2026-09-15")),
+        (
+            "never, the largest cap",
+            None,
+            Some(120),
+            Some("2016-12-15"),
+        ),
+    ];
+    for (what, since, cap, want) in cases {
+        assert_eq!(
+            range_start(since.map(d), cap, fetched),
+            want.map(d),
+            "{what}"
+        );
+    }
+    // The cap clamps to the month's length.
+    assert_eq!(
+        range_start(None, Some(1), d("2026-03-31")),
+        Some(d("2026-02-28"))
+    );
+
+    // is_new with no lower bound: any release date, but one is needed.
+    let cases = [
+        ("old release", Some("1999-01-01"), None, true),
+        ("recent release", Some("2026-12-15"), None, true),
+        (
+            "stream start on the fetched day",
+            Some("2020-01-01"),
+            Some("2026-12-15"),
+            true,
+        ),
+        (
+            "stream start after the fetched day",
+            Some("2020-01-01"),
+            Some("2026-12-16"),
+            false,
+        ),
+        ("no release date", None, None, false),
+        (
+            "no release date, a stream start",
+            None,
+            Some("2026-01-01"),
+            false,
+        ),
+    ];
+    for (what, release, stream_start, want) in cases {
+        assert_eq!(
+            is_new(release.map(d), stream_start.map(d), None, fetched),
+            want,
+            "{what}"
+        );
+    }
+    // And with a bound, as before.
+    assert!(!is_new(
+        Some(d("2026-12-07")),
+        None,
+        Some(d("2026-12-08")),
+        fetched
+    ));
 }

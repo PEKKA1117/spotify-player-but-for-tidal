@@ -319,6 +319,7 @@ impl Shared {
             ServerMessage::Event(Event::ShuttingDown) => self.shut(),
             ServerMessage::Event(_)
             | ServerMessage::LibraryReply { .. }
+            | ServerMessage::LibraryProgress { .. }
             | ServerMessage::DevicesReply { .. }
             | ServerMessage::LogsReply { .. } => {}
             ServerMessage::Reply { id, result } => {

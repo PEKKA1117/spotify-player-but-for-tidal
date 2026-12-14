@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
 use tidal_player_core::library::Updates;
-use tidal_player_core::tracking::{Date, Release, candidates, is_new};
+use tidal_player_core::tracking::{Date, Release, Tracked, candidates, is_new, range_start};
 use tidal_player_core::{ArtistRef, Track};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio::task::JoinSet;
@@ -50,13 +50,13 @@ type Cache = Arc<Mutex<HashMap<u64, Arc<OnceCell<Result<Arc<Vec<Track>>>>>>>>;
 type Found = (u64, Date);
 
 impl LibraryClient {
-    /// What the tracked `artists`' new releases since `since` (or, for
-    /// `None`, `first_months` before today) offer the playlist `uuid`.
+    /// What the tracked `artists`' new releases offer the playlist `uuid`,
+    /// each over its own range: since its date (or, for `never`,
+    /// `first_months` before today).
     pub(super) async fn artist_updates(
         &self,
         uuid: &str,
-        artists: &[ArtistRef],
-        since: Option<Date>,
+        artists: &[Tracked],
         hidden_words: &[String],
         first_months: u32,
     ) -> Result<Updates> {
@@ -66,7 +66,16 @@ impl LibraryClient {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0)),
         );
-        let range_start = since.unwrap_or_else(|| fetched.minus_months(first_months));
+        let starts: Vec<Option<Date>> = artists
+            .iter()
+            .map(|t| range_start(t.since, Some(first_months), fetched))
+            .collect();
+        // The earliest first day, `None` when one range has no lower bound.
+        let earliest = starts
+            .iter()
+            .copied()
+            .collect::<Option<Vec<Date>>>()
+            .and_then(|days| days.into_iter().min());
 
         let cache = Cache::default();
         let gate = Arc::new(Semaphore::new(ARTISTS_AT_ONCE));
@@ -75,12 +84,11 @@ impl LibraryClient {
             let client = self.clone();
             let cache = Arc::clone(&cache);
             let gate = Arc::clone(&gate);
-            let id = artist.id;
+            let id = artist.artist.id;
+            let start = starts[index];
             tasks.spawn(async move {
                 let _turn = gate.acquire_owned().await;
-                let releases = client
-                    .artist_releases(id, range_start, fetched, &cache)
-                    .await;
+                let releases = client.artist_releases(id, start, fetched, &cache).await;
                 (index, releases)
             });
         }
@@ -101,7 +109,7 @@ impl LibraryClient {
         let mut first_error: Option<LibraryError> = None;
         let mut releases: Vec<(u64, Release)> = Vec::new();
         for (index, outcome) in outcomes {
-            let artist = artists[index].clone();
+            let artist = artists[index].artist.clone();
             match outcome {
                 Ok(found) => {
                     read.push(artist);
@@ -126,7 +134,7 @@ impl LibraryClient {
         let releases: Vec<Release> = releases.into_iter().map(|(_, r)| r).collect();
         Ok(Updates {
             fetched,
-            range_start,
+            range_start: earliest,
             candidates: candidates(&playlist, &releases, &read, hidden_words),
             failed,
         })
@@ -136,7 +144,7 @@ impl LibraryClient {
     async fn artist_releases(
         &self,
         artist: u64,
-        range_start: Date,
+        range_start: Option<Date>,
         fetched: Date,
         cache: &Cache,
     ) -> Result<Vec<(u64, Release)>> {
@@ -173,7 +181,7 @@ impl LibraryClient {
         &self,
         artist: u64,
         filter: Option<&str>,
-        range_start: Date,
+        range_start: Option<Date>,
         fetched: Date,
     ) -> Result<Vec<Found>> {
         let path = format!("artists/{artist}/albums");
@@ -197,7 +205,7 @@ impl LibraryClient {
                 .items
                 .last()
                 .and_then(|a| day(&a.release_date))
-                .is_some_and(|d| d < range_start);
+                .is_some_and(|d| range_start.is_some_and(|start| d < start));
             for album in &page.items {
                 let released = day(&album.release_date);
                 if is_new(

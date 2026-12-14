@@ -5274,15 +5274,20 @@ fn ac10_sort_80x24() {
 // --- spec 0032: artist-tracking playlists ----------------------------------------
 
 fn tracking_description(user: &str) -> String {
-    use tidal_player_core::tracking::{Date, Tracking, render};
+    use tidal_player_core::tracking::{Date, Tracked, Tracking, render};
     render(
         user,
         &Tracking {
-            since: Date::parse("2026-11-01"),
-            artists: vec![
+            artists: [
                 artist_ref(7, "Pierce The Veil"),
                 artist_ref(8, "Sleeping With Sirens"),
-            ],
+            ]
+            .into_iter()
+            .map(|artist| Tracked {
+                artist,
+                since: Date::parse("2026-11-01"),
+            })
+            .collect(),
         },
     )
     .unwrap()
@@ -5340,7 +5345,7 @@ fn new_tracks_page() -> State {
         id,
         LibraryResponse::Updates(Updates {
             fetched: Date::parse("2026-12-08").unwrap(),
-            range_start: Date::parse("2026-11-01").unwrap(),
+            range_start: Date::parse("2026-11-01"),
             candidates,
             failed: vec![],
         }),

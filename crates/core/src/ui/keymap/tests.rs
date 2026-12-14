@@ -893,8 +893,9 @@ fn acting(command: UiCommand) -> State {
             let mut page = Page::new(PageKind::NewTracks("p1".into()));
             page.header = Some(super::super::Header::NewTracks {
                 title: "Mine".into(),
-                since: crate::tracking::Date::parse("2026-11-01").unwrap(),
+                since: crate::tracking::Date::parse("2026-11-01"),
                 fetched: crate::tracking::Date::parse("2026-12-08").unwrap(),
+                read: vec![1],
             });
             page.windows[0].fill_candidates(vec![crate::library::Candidate {
                 track: track(1),

@@ -12,7 +12,7 @@ use crate::library::{
 };
 use crate::protocol::Command;
 use crate::track::{AlbumRef, ArtistRef, Track, TrackId};
-use crate::tracking::{Date, Tracking, render};
+use crate::tracking::{Date, Tracked, Tracking, render};
 
 use super::super::popup::{self, MenuAction, Popup};
 use super::super::{Action, Connection, Effect, Header, Key, Load, PageKind, State, update};
@@ -54,12 +54,24 @@ fn candidate(id: u64, released: &str) -> Candidate {
     }
 }
 
+fn tracked(id: u64, name: &str, since: &str) -> Tracked {
+    Tracked {
+        artist: artist(id, name),
+        since: Some(day(since)),
+    }
+}
+
 fn description(user: &str, since: Option<&str>, artists: &[(u64, &str)]) -> String {
     render(
         user,
         &Tracking {
-            since: since.map(day),
-            artists: artists.iter().map(|(i, n)| artist(*i, n)).collect(),
+            artists: artists
+                .iter()
+                .map(|(i, n)| Tracked {
+                    artist: artist(*i, n),
+                    since: since.map(day),
+                })
+                .collect(),
         },
     )
     .unwrap()
@@ -642,7 +654,7 @@ fn ac7_track_in_playlist() {
 fn updates(candidates: Vec<Candidate>, failed: Vec<ArtistRef>) -> LibraryResponse {
     LibraryResponse::Updates(Updates {
         fetched: day("2026-12-08"),
-        range_start: day("2026-11-01"),
+        range_start: Some(day("2026-11-01")),
         candidates,
         failed,
     })
@@ -660,8 +672,10 @@ fn start_update(state: &mut State) -> u64 {
         request,
         LibraryRequest::ArtistUpdates {
             uuid: "p1".into(),
-            artists: vec![artist(1, "Ann"), artist(2, "Bo")],
-            since: Some(day("2026-11-01")),
+            artists: vec![
+                tracked(1, "Ann", "2026-11-01"),
+                tracked(2, "Bo", "2026-11-01")
+            ],
         }
     );
     id

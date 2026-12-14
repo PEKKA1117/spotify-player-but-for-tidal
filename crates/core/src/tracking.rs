@@ -118,15 +118,25 @@ fn days_in_month(year: i32, month: u8) -> u8 {
     }
 }
 
-/// Whether a release is offered: dated on or after `range_start`, and not
-/// announced for after `fetched` (spec 0032 "Releases").
+/// Whether a release is offered: dated on or after `range_start` (`None`
+/// is no lower bound, but the release still needs a date), and not
+/// announced for after `fetched` (specs 0032 "Releases", 0034 AC3).
 pub fn is_new(
     release: Option<Date>,
     stream_start: Option<Date>,
-    range_start: Date,
+    range_start: Option<Date>,
     fetched: Date,
 ) -> bool {
-    release.is_some_and(|r| r >= range_start) && stream_start.is_none_or(|s| s <= fetched)
+    release.is_some_and(|r| range_start.is_none_or(|s| r >= s))
+        && stream_start.is_none_or(|s| s <= fetched)
+}
+
+/// The first day of an artist's range (spec 0034 "An artist's range"): its
+/// since when it has one; else, with a `cap` in months, `fetched` minus the
+/// cap; else `None`, the whole catalogue.
+pub fn range_start(since: Option<Date>, cap: Option<u32>, fetched: Date) -> Option<Date> {
+    let _ = since; // red stub
+    Some(fetched.minus_months(cap.unwrap_or(0)))
 }
 
 /// The most artists a playlist tracks.
@@ -134,12 +144,33 @@ pub const MAX_ARTISTS: usize = 50;
 /// The longest description, in characters.
 pub const MAX_CHARS: usize = 4000;
 
-/// A tracking playlist's state: the baseline and the artists.
+/// A tracked artist and the day of the last update confirmed or skipped for
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tracked {
+    pub artist: ArtistRef,
+    /// `None` is `never`.
+    pub since: Option<Date>,
+}
+
+/// A tracking playlist's state: the artists, each with its own since.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tracking {
-    /// The day of the last confirmed update; `None` is `never`.
-    pub since: Option<Date>,
-    pub artists: Vec<ArtistRef>,
+    pub artists: Vec<Tracked>,
+}
+
+impl Tracking {
+    /// The block after an update confirmed or skipped on `fetched`: the
+    /// artists in `read` (IDs) move to `fetched`, the others keep their
+    /// since; IDs not tracked are ignored (spec 0034 AC2).
+    pub fn advanced(&self, read: &[u64], fetched: Date) -> Tracking {
+        Tracking {
+            artists: {
+                let _ = (read, fetched); // red stub
+                self.artists.clone()
+            },
+        }
+    }
 }
 
 /// A block that [`render`] refuses to write.
@@ -205,21 +236,45 @@ fn parse_block(block: &str) -> Option<Tracking> {
     while lines.last() == Some(&"") {
         lines.pop();
     }
-    let mut lines = lines.into_iter().skip(1);
-    let since = match lines.next()?.strip_prefix("since:")?.trim() {
-        "never" => None,
-        date => Some(Date::parse(date)?),
+    let mut lines = lines.into_iter().skip(1).peekable();
+    let artists = if let Some(line) = lines.next_if(|l| l.starts_with("since:")) {
+        // 0032's form: one since for every artist.
+        let since = parse_since(line.strip_prefix("since:")?.trim())?;
+        lines
+            .map(|line| {
+                let (id, name) = split_id(line.strip_prefix("artist:")?.trim())?;
+                // A dated line under a `since:` line mixes the forms.
+                if parse_since(name.split(' ').next().unwrap_or("")).is_some() {
+                    return None;
+                }
+                Some(Tracked {
+                    artist: ArtistRef {
+                        id,
+                        name: name.trim().to_owned(),
+                    },
+                    since,
+                })
+            })
+            .collect::<Option<Vec<_>>>()?
+    } else {
+        return None; // red stub: the new form is not read yet
     };
-    let mut artists = Vec::new();
-    for line in lines {
-        let rest = line.strip_prefix("artist:")?.trim();
-        let (id, name) = rest.split_once(' ').unwrap_or((rest, ""));
-        artists.push(ArtistRef {
-            id: id.parse().ok()?,
-            name: name.trim().to_owned(),
-        });
+    (!artists.is_empty()).then_some(Tracking { artists })
+}
+
+/// `never` is `Some(None)`, a real day `Some(Some(day))`.
+fn parse_since(text: &str) -> Option<Option<Date>> {
+    if text == "never" {
+        Some(None)
+    } else {
+        Date::parse(text).map(Some)
     }
-    (!artists.is_empty()).then_some(Tracking { since, artists })
+}
+
+/// An `artist:` line's ID and what follows it.
+fn split_id(rest: &str) -> Option<(u64, &str)> {
+    let (id, rest) = rest.split_once(' ').unwrap_or((rest, ""));
+    Some((id.parse().ok()?, rest))
 }
 
 /// The description for `user_text` and `tracking` (spec 0032 AC1); refused
@@ -234,14 +289,14 @@ pub fn render(user_text: &str, tracking: &Tracking) -> Result<String, TooLong> {
         out.push_str("\n\n");
     }
     out.push_str(NOTICE);
-    out.push_str("\nsince: ");
-    match tracking.since {
-        Some(date) => out.push_str(&date.to_string()),
-        None => out.push_str("never"),
-    }
-    for artist in &tracking.artists {
-        let name = artist.name.replace(['\r', '\n'], " ");
-        out.push_str(&format!("\nartist: {} {}", artist.id, name.trim()));
+    for tracked in &tracking.artists {
+        let name = tracked.artist.name.replace(['\r', '\n'], " ");
+        let since = tracked.since.map_or("never".to_owned(), |d| d.to_string());
+        out.push_str(&format!(
+            "\nartist: {} {since} {}",
+            tracked.artist.id,
+            name.trim()
+        ));
     }
     if out.chars().count() > MAX_CHARS {
         return Err(TooLong::Characters);

@@ -407,6 +407,9 @@ pub enum Action {
         id: u64,
         result: Result<LibraryResponse, String>,
     },
+    /// The progress of the library request with the same `id`: `done` of
+    /// `total` releases read (spec 0034 AC7).
+    LibraryProgress { id: u64, done: u32, total: u32 },
     /// The terminal was resized: a list window now shows `list_height`
     /// rows.
     Resize { list_height: usize },
@@ -588,6 +591,10 @@ pub fn update(state: &mut State, action: Action) -> Vec<Effect> {
             effects
         }
         Action::LibraryReply { id, result } => browse::reply(state, id, result),
+        Action::LibraryProgress { id, done, total } => {
+            tracking::library_progress(state, id, done, total);
+            Vec::new()
+        }
         Action::DevicesReply { id, result } => {
             browse::devices_reply(state, id, result);
             Vec::new()

@@ -1914,10 +1914,12 @@ fn ac14_tracking_in_help() {
         description: crate::tracking::render(
             "",
             &crate::tracking::Tracking {
-                since: None,
-                artists: vec![ArtistRef {
-                    id: 1,
-                    name: "Ann".into(),
+                artists: vec![crate::tracking::Tracked {
+                    artist: ArtistRef {
+                        id: 1,
+                        name: "Ann".into(),
+                    },
+                    since: None,
                 }],
             },
         )

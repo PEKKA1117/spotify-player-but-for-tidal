@@ -126,8 +126,12 @@ pub enum Header {
     /// writes as the baseline.
     NewTracks {
         title: String,
-        since: Date,
+        /// `None` when a range has no lower bound.
+        since: Option<Date>,
         fetched: Date,
+        /// The IDs of the artists the update read, which a confirm moves to
+        /// `fetched` (spec 0034).
+        read: Vec<u64>,
     },
 }
 
@@ -1464,7 +1468,7 @@ impl Page {
                 [format!("New tracks for {title}")]
                     .into_iter()
                     .chain(tracks)
-                    .chain([format!("since {since}")])
+                    .chain([since.map_or("all releases".to_owned(), |d| format!("since {d}"))])
                     .collect()
             }
             (_, Some(Header::Artist(artist))) => vec![artist.name.clone()],

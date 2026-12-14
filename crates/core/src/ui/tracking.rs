@@ -14,7 +14,7 @@ use crate::library::{
     LibraryRequest, LibraryResponse, ListRef, PageData, PageRequest, PlaylistSummary, Updates,
 };
 use crate::track::{ArtistRef, Track};
-use crate::tracking::{Date, MAX_ARTISTS, TooLong, Tracking, parse, render, user_text};
+use crate::tracking::{Date, MAX_ARTISTS, TooLong, Tracked, Tracking, parse, render, user_text};
 
 use super::browse::{self, Write};
 use super::dispatch::step;
@@ -53,6 +53,9 @@ pub struct NewTracksAdd {
     pub title: String,
     pub tracks: Vec<Track>,
     pub fetched: Date,
+    /// The IDs of the artists this update read: the rewrite moves them to
+    /// `fetched`.
+    pub read: Vec<u64>,
 }
 
 /// The writes of a confirm, waiting for their reply.
@@ -64,8 +67,9 @@ pub enum TrackWrite {
         title: String,
         count: usize,
         fetched: Date,
+        read: Vec<u64>,
     },
-    /// The `EditPlaylist` that moves `since:`.
+    /// The `EditPlaylist` that moves the sinces.
     Baseline {
         uuid: String,
         title: String,
@@ -88,6 +92,8 @@ struct PendingUpdate {
     title: String,
     /// How many artists were asked about.
     asked: usize,
+    /// Their IDs.
+    ids: Vec<u64>,
 }
 
 /// The header read again after a confirm's add.
@@ -98,6 +104,7 @@ struct PendingHeader {
     title: String,
     count: usize,
     fetched: Date,
+    read: Vec<u64>,
 }
 
 impl Pending {
@@ -137,7 +144,7 @@ pub fn title_part(playlist: &PlaylistSummary) -> Option<String> {
     let tracking = of_playlist(playlist)?;
     let artists = &tracking.artists;
     Some(if artists.len() <= 3 {
-        let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+        let names: Vec<&str> = artists.iter().map(|a| a.artist.name.as_str()).collect();
         format!("tracking {}", names.join(", "))
     } else {
         format!("tracking {} artists", artists.len())
@@ -246,16 +253,21 @@ pub(super) fn track_in(
     } = playlist;
     let next = match parse(&description).1 {
         Some(mut tracking) => {
-            if tracking.artists.iter().any(|a| a.id == artist.id) {
+            if tracking.artists.iter().any(|a| a.artist.id == artist.id) {
                 state.message = Some(format!("{title} already tracks {}", artist.name));
                 return Vec::new();
             }
-            tracking.artists.push(artist.clone());
+            tracking.artists.push(Tracked {
+                artist: artist.clone(),
+                since: None,
+            });
             tracking
         }
         None => Tracking {
-            since: None,
-            artists: vec![artist.clone()],
+            artists: vec![Tracked {
+                artist: artist.clone(),
+                since: None,
+            }],
         },
     };
     let done = format!("Tracking {} in {title}", artist.name);
@@ -268,8 +280,10 @@ pub(super) fn new_description(typed: &str, artist: &ArtistRef) -> Result<String,
     render(
         typed.trim(),
         &Tracking {
-            since: None,
-            artists: vec![artist.clone()],
+            artists: vec![Tracked {
+                artist: artist.clone(),
+                since: None,
+            }],
         },
     )
 }
@@ -286,8 +300,9 @@ pub struct TrackedPicker {
     title: String,
     /// The text before the block (or the description's text, with none).
     user_text: String,
-    /// The baseline kept by a save; `None` is `never`.
-    since: Option<Date>,
+    /// The tracking as it was, whose sinces a save keeps; an artist added
+    /// by the save starts at `never`.
+    kept: Vec<Tracked>,
     /// Whether the playlist tracked when the popup opened.
     was_tracking: bool,
     tracked: Vec<ArtistRef>,
@@ -361,10 +376,11 @@ impl TrackedPicker {
 /// Opens the checklist for `playlist` and asks for the favorite artists.
 fn open_picker(state: &mut State, playlist: TrackedPlaylist) -> Vec<Effect> {
     let tracking = parse(&playlist.description).1;
-    let tracked = tracking
+    let kept = tracking
         .as_ref()
         .map(|t| t.artists.clone())
         .unwrap_or_default();
+    let tracked: Vec<ArtistRef> = kept.iter().map(|t| t.artist.clone()).collect();
     let list = ListRef::FavoriteArtists;
     let mut favorites = Window::new(WindowKind::Artists, list.clone());
     let more = LibraryRequest::More {
@@ -379,7 +395,7 @@ fn open_picker(state: &mut State, playlist: TrackedPlaylist) -> Vec<Effect> {
     };
     state.popup = Some(Popup::TrackedArtists(Box::new(TrackedPicker {
         user_text: user_text(&playlist.description),
-        since: tracking.as_ref().and_then(|t| t.since),
+        kept,
         was_tracking: tracking.is_some(),
         checked: tracked.iter().map(|a| a.id).collect(),
         tracked,
@@ -509,8 +525,17 @@ fn save(state: &mut State, picker: Box<TrackedPicker>) -> Vec<Effect> {
     }
     let count = artists.len();
     let next = Tracking {
-        since: picker.since,
-        artists,
+        artists: artists
+            .into_iter()
+            .map(|artist| {
+                let since = picker
+                    .kept
+                    .iter()
+                    .find(|t| t.artist.id == artist.id)
+                    .and_then(|t| t.since);
+                Tracked { artist, since }
+            })
+            .collect(),
     };
     let done = format!(
         "Tracking {count} {} in {}",
@@ -591,11 +616,11 @@ fn update_contents(state: &mut State, playlist: TrackedPlaylist) -> Vec<Effect> 
         return Vec::new();
     }
     let asked = tracking.artists.len();
+    let ids: Vec<u64> = tracking.artists.iter().map(|t| t.artist.id).collect();
     let mut effects = Vec::new();
     let request = LibraryRequest::ArtistUpdates {
         uuid: uuid.clone(),
         artists: tracking.artists,
-        since: tracking.since,
     };
     if let Some(id) = browse::request(state, request, &mut effects) {
         state.message = Some(format!("Looking for new tracks for {title}…"));
@@ -604,6 +629,7 @@ fn update_contents(state: &mut State, playlist: TrackedPlaylist) -> Vec<Effect> 
             uuid,
             title,
             asked,
+            ids,
         });
     }
     effects
@@ -642,13 +668,20 @@ pub(super) fn reply(
 /// Opens the *New tracks* page, or says there is nothing.
 fn answered(state: &mut State, update: PendingUpdate, updates: Updates) {
     let PendingUpdate {
-        uuid, title, asked, ..
+        uuid,
+        title,
+        asked,
+        ids,
+        ..
     } = update;
     let names: Vec<&str> = updates.failed.iter().map(|a| a.name.as_str()).collect();
     let names = names.join(", ");
     if updates.candidates.is_empty() {
         state.message = Some(if updates.failed.is_empty() {
-            format!("No new tracks for {title} since {}", updates.range_start)
+            format!(
+                "No new tracks for {title} {}",
+                range_text(updates.range_start)
+            )
         } else if updates.failed.len() >= asked {
             format!("Could not load {names}")
         } else {
@@ -660,16 +693,28 @@ fn answered(state: &mut State, update: PendingUpdate, updates: Updates) {
     // A new update of the same playlist replaces the page.
     let kind = PageKind::NewTracks(uuid.clone());
     state.history.retain(|page| page.kind != kind);
-    browse::push(state, new_tracks_page(&uuid, &title, updates));
+    browse::push(state, new_tracks_page(&uuid, &title, &ids, updates));
+}
+
+/// `since <date>`, or `all releases` for a range with no lower bound.
+fn range_text(start: Option<Date>) -> String {
+    start.map_or("in all releases".to_owned(), |d| format!("since {d}"))
 }
 
 /// The *New tracks* page for `updates` (spec 0032 "The New tracks page").
-fn new_tracks_page(uuid: &str, title: &str, updates: Updates) -> Page {
+fn new_tracks_page(uuid: &str, title: &str, asked: &[u64], updates: Updates) -> Page {
     let mut page = Page::new(PageKind::NewTracks(uuid.to_owned()));
+    // The artists read: those asked, not failed.
+    let read = asked
+        .iter()
+        .copied()
+        .filter(|id| !updates.failed.iter().any(|f| f.id == *id))
+        .collect();
     page.header = Some(Header::NewTracks {
         title: title.to_owned(),
         since: updates.range_start,
         fetched: updates.fetched,
+        read,
     });
     page.windows[0].fill_candidates(updates.candidates);
     page
@@ -681,15 +726,22 @@ fn new_tracks_page(uuid: &str, title: &str, updates: Updates) -> Page {
 /// at once, or asks before adding every row shown; nothing elsewhere.
 pub(super) fn confirm(state: &mut State) -> Vec<Effect> {
     let page = state.page();
-    let (PageKind::NewTracks(uuid), Some(Header::NewTracks { title, fetched, .. })) =
-        (&page.kind, &page.header)
+    let (
+        PageKind::NewTracks(uuid),
+        Some(Header::NewTracks {
+            title,
+            fetched,
+            read,
+            ..
+        }),
+    ) = (&page.kind, &page.header)
     else {
         return Vec::new();
     };
     if page.load != Load::Idle || !browse::connected(state) {
         return Vec::new();
     }
-    let (uuid, title, fetched) = (uuid.clone(), title.clone(), *fetched);
+    let (uuid, title, fetched, read) = (uuid.clone(), title.clone(), *fetched, read.clone());
     if busy(state, &uuid) {
         return Vec::new();
     }
@@ -707,6 +759,7 @@ pub(super) fn confirm(state: &mut State) -> Vec<Effect> {
         title,
         tracks,
         fetched,
+        read,
     };
     if ask {
         state.popup = Some(Popup::Confirm {
@@ -757,6 +810,7 @@ pub(super) fn add_new(state: &mut State, add: NewTracksAdd, check_duplicates: bo
         title,
         tracks,
         fetched,
+        read,
     } = add;
     let count = tracks.len();
     browse::write(
@@ -771,6 +825,7 @@ pub(super) fn add_new(state: &mut State, add: NewTracksAdd, check_duplicates: bo
             title,
             count,
             fetched,
+            read,
         }),
     )
 }
@@ -790,6 +845,7 @@ pub(super) fn written(
             title,
             count,
             fetched,
+            read,
         } => {
             if let Err(message) = result {
                 // The page stays as it was.
@@ -804,6 +860,7 @@ pub(super) fn written(
                     title,
                     count,
                     fetched,
+                    read,
                 }),
                 None => finish(state, &uuid, not_saved(&title, count), effects),
             }
@@ -826,7 +883,7 @@ fn not_saved(title: &str, count: usize) -> String {
 }
 
 /// The playlist's header, read again: the block is rewritten from it with
-/// only `since:` moved.
+/// the read artists' sinces moved.
 fn header_read(
     state: &mut State,
     header: PendingHeader,
@@ -837,6 +894,7 @@ fn header_read(
         title,
         count,
         fetched,
+        read,
         ..
     } = header;
     let mut effects = Vec::new();
@@ -845,7 +903,7 @@ fn header_read(
         return effects;
     };
     let description = playlist.description.unwrap_or_default();
-    let Some(mut tracking) = parse(&description).1 else {
+    let Some(tracking) = parse(&description).1 else {
         let message = format!(
             "Added {} to {title}; it no longer tracks artists",
             tracks_of(count)
@@ -853,7 +911,7 @@ fn header_read(
         finish(state, &uuid, message, &mut effects);
         return effects;
     };
-    tracking.since = Some(fetched);
+    let tracking = tracking.advanced(&read, fetched);
     let Ok(next) = render(&user_text(&description), &tracking) else {
         finish(state, &uuid, not_saved(&title, count), &mut effects);
         return effects;
@@ -909,3 +967,7 @@ pub(super) fn disconnected(state: &mut State, message: &str) {
         picker.favorites.load = Load::Failed(message.to_owned());
     }
 }
+
+/// Progress of the library request `id` (spec 0034 AC7): `done` of `total`
+/// releases read. Slice S2 fills this in.
+pub(crate) fn library_progress(_state: &mut State, _id: u64, _done: u32, _total: u32) {}
