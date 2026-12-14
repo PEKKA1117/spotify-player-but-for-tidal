@@ -347,7 +347,7 @@ fn resolve_with(
         settings.library.search_page_size = int_in(&value, SEARCH_PAGE_SIZE_VAR, 1, 1000)? as u32;
     }
     if let Some(value) = get(TRACKING_FIRST_MONTHS_VAR) {
-        settings.library.first_months = int_in(&value, TRACKING_FIRST_MONTHS_VAR, 1, 120)? as u32;
+        settings.library.first_months = Some(int_in(&value, TRACKING_FIRST_MONTHS_VAR, 1, 120)? as u32);
     }
     // Unlike the others, an empty value is a choice: hide nothing.
     if let Some(value) = env(HIDE_VERSIONS_VAR) {
@@ -508,7 +508,7 @@ fn apply_file(settings: &mut PlayerSettings, file: &AppConfig) {
         settings.library.search_page_size = size;
     }
     if let Some(months) = file.tracking_first_months {
-        settings.library.first_months = months;
+        settings.library.first_months = Some(months);
     }
     if let Some(words) = &file.hide_versions {
         settings.library.hidden_words = words.clone();

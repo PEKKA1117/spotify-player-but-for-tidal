@@ -1785,10 +1785,9 @@ fn ac13_notify_reaches_the_settings() {
     assert!(cached.cover_dir.is_some(), "the cover cache");
 }
 
-/// Spec 0032 AC13: `tracking_first_months` is an integer from 1 to 120
-/// (default 3), `TIDAL_PLAYER_TRACKING_FIRST_MONTHS` overrides the file,
-/// and a value out of range is 0008's config error; the player's
-/// library settings carry it to the library client.
+/// Spec 0032 AC13, as 0034 changes it: `tracking_first_months` is an
+/// integer from 1 to 120 in the file, a value out of range is 0008's config
+/// error; the setting's resolution is `ac12_tracking_first_months_cap`.
 #[test]
 fn ac13_tracking_first_months() {
     let path = Path::new(PATH);
@@ -1804,33 +1803,41 @@ fn ac13_tracking_first_months() {
         parse_app_toml(path, "").unwrap().tracking_first_months,
         None
     );
+}
 
+/// Spec 0034 AC12: `tracking_first_months` is unset by default, 1 to 120
+/// sets the cap, out of range is 0008's config error,
+/// `TIDAL_PLAYER_TRACKING_FIRST_MONTHS` overrides the file, and the
+/// player's library settings carry an `Option<u32>` to the library client.
+#[test]
+fn ac12_tracking_first_months_cap() {
+    let path = Path::new(PATH);
     // (case, app.toml, variable, what the library settings carry, or the error)
     type Case = (
         &'static str,
         &'static str,
         Option<&'static str>,
-        Result<u32, &'static str>,
+        Result<Option<u32>, &'static str>,
     );
     let cases: &[Case] = &[
-        ("default", "", None, Ok(3)),
-        ("file", "tracking_first_months = 10", None, Ok(10)),
-        ("file at 1", "tracking_first_months = 1", None, Ok(1)),
-        ("file at 120", "tracking_first_months = 120", None, Ok(120)),
+        ("default", "", None, Ok(None)),
+        ("file", "tracking_first_months = 10", None, Ok(Some(10))),
+        ("file at 1", "tracking_first_months = 1", None, Ok(Some(1))),
+        ("file at 120", "tracking_first_months = 120", None, Ok(Some(120))),
         (
             "env over file",
             "tracking_first_months = 10",
             Some("15"),
-            Ok(15),
+            Ok(Some(15)),
         ),
-        ("env without a file", "", Some("24"), Ok(24)),
+        ("env without a file", "", Some("24"), Ok(Some(24))),
         (
             "empty env falls through",
             "tracking_first_months = 10",
             Some(""),
-            Ok(10),
+            Ok(Some(10)),
         ),
-        ("env at 120", "", Some("120"), Ok(120)),
+        ("env at 120", "", Some("120"), Ok(Some(120))),
         ("env zero", "", Some("0"), Err(TRACKING_FIRST_MONTHS_VAR)),
         ("env 121", "", Some("121"), Err(TRACKING_FIRST_MONTHS_VAR)),
         ("env text", "", Some("x"), Err(TRACKING_FIRST_MONTHS_VAR)),

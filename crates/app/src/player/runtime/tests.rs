@@ -284,7 +284,7 @@ fn ac4_tokio_jobs_search_page_size() {
         page_size: 100,
         search_page_size: 7,
         hidden_words: vec!["live".to_owned()],
-        first_months: 3,
+        first_months: Some(3),
     };
     let (tx, rx) = mpsc::channel();
     let mut jobs = TokioJobs::new(
@@ -1558,7 +1558,8 @@ impl Library for CountingApi {
         request: LibraryRequest,
         _: u32,
         _: Vec<String>,
-        _: u32,
+        _: Option<u32>,
+        _: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
             let LibraryRequest::Page(PageRequest::Lyrics(track)) = request else {
@@ -1657,7 +1658,8 @@ fn ac4_lyrics_cache() {
                         LibraryRequest::Page(PageRequest::Lyrics(track)),
                         100,
                         vec![],
-                        3,
+                        Some(3),
+                        None,
                     ));
                     if api.failing.lock().unwrap().contains(&track) {
                         assert!(got.is_err(), "{name} step {n}: {got:?}");
@@ -2315,5 +2317,198 @@ fn ac17_runtime_logs_messages_and_login() {
             "INFO login restored",
             "INFO shutting down reason=shutdown command",
         ]
+    );
+}
+
+// --- 0034 AC7: progress and the update beside the queue -------------------------
+
+/// A runtime whose library is a held-able fake, and one attached client
+/// with its inbox.
+fn library_rig(
+    clients: &[ClientId],
+) -> (
+    PlayerRuntime<FakeEngine, FakeJobs>,
+    Arc<FakeLibrary>,
+    Receiver<RuntimeInput>,
+    Vec<mpsc::Receiver<tidal_player_core::protocol::ServerMessage>>,
+) {
+    use crate::ipc::server::{OUTBOX, Peer};
+
+    let log: Log = Arc::default();
+    let (tx, rx) = mpsc::channel();
+    let library = Arc::new(FakeLibrary::default());
+    let jobs = FakeJobs::new(&log, &tx, true).with_library(Arc::clone(&library) as _);
+    let mut rt = PlayerRuntime::new(
+        PlayerConfig::default(),
+        7,
+        FakeEngine::new(&log, Script::Plays),
+        jobs,
+    );
+    let mut inboxes = Vec::new();
+    for client in clients {
+        let (outbox, inbox) = mpsc::sync_channel(OUTBOX);
+        rt.handle(RuntimeInput::Client(ClientInput::Attach {
+            client: *client,
+            peer: Peer::new(outbox, None),
+        }));
+        inboxes.push(inbox);
+    }
+    (rt, library, rx, inboxes)
+}
+
+fn update_request() -> LibraryRequest {
+    LibraryRequest::ArtistUpdates {
+        uuid: "u".into(),
+        artists: Vec::new(),
+    }
+}
+
+/// What a client got of progress and answers, as `(kind, id, a, b)`.
+fn library_messages(
+    inbox: &mpsc::Receiver<tidal_player_core::protocol::ServerMessage>,
+) -> Vec<(&'static str, u64, u32, u32)> {
+    use tidal_player_core::protocol::ServerMessage;
+
+    inbox
+        .try_iter()
+        .filter_map(|m| match m {
+            ServerMessage::LibraryProgress { id, done, total } => {
+                Some(("progress", id, done, total))
+            }
+            ServerMessage::LibraryReply { id, .. } => Some(("reply", id, 0, 0)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn next_input(rx: &Receiver<RuntimeInput>) -> Option<RuntimeInput> {
+    rx.recv_timeout(Duration::from_secs(2)).ok()
+}
+
+/// 0034 AC7: the player sends `LibraryProgress` to the asking client only,
+/// at most once a second, and the last report before the answer is sent
+/// before it; the real jobs hand the library a callback that reaches the
+/// runtime.
+#[test]
+fn ac7_progress_forwarded() {
+    const ME: ClientId = ClientId(710);
+    const OTHER: ClientId = ClientId(711);
+    let (mut rt, library, rx, inboxes) = library_rig(&[ME, OTHER]);
+    let (mine, other) = (&inboxes[0], &inboxes[1]);
+    let open = library.hold(&label(&update_request()));
+    rt.handle(RuntimeInput::Client(ClientInput::Library {
+        client: ME,
+        id: 1,
+        request: update_request(),
+    }));
+    let t0 = Instant::now();
+    let report = |rt: &mut PlayerRuntime<_, _>, ms: u64, done: u32, total: u32| {
+        rt.handle(RuntimeInput::LibraryProgress {
+            client: ME,
+            id: 1,
+            done,
+            total,
+            at: t0 + Duration::from_millis(ms),
+        });
+    };
+    report(&mut rt, 0, 1, 5);
+    report(&mut rt, 300, 2, 5);
+    report(&mut rt, 900, 3, 5);
+    report(&mut rt, 1000, 4, 5);
+    report(&mut rt, 1200, 5, 5);
+    assert_eq!(
+        library_messages(mine),
+        [("progress", 1, 1, 5), ("progress", 1, 4, 5)],
+        "at most one a second"
+    );
+    // The answer comes with the last report before it.
+    drop(open);
+    let done = next_input(&rx).expect("the update's answer");
+    rt.handle(done);
+    assert_eq!(
+        library_messages(mine),
+        [("progress", 1, 5, 5), ("reply", 1, 0, 0)],
+        "the last report, then the answer"
+    );
+    assert_eq!(library_messages(other), [], "the asking client only");
+
+    // The jobs' callback reaches the runtime, stamped.
+    let tokio = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let library = Arc::new(FakeLibrary::default());
+    library.report(&[(1, 3), (3, 3)]);
+    let (tx, rx) = mpsc::channel();
+    let mut jobs = TokioJobs::new(
+        tokio.handle().clone(),
+        Arc::new(NoOpener),
+        Arc::new(PromptMeta),
+        tx,
+    )
+    .with_library(Arc::clone(&library) as _, LibrarySettings::default());
+    jobs.library(ClientId(9), 4, update_request());
+    let got: Vec<(u32, u32)> = tokio.block_on(async {
+        let mut got = Vec::new();
+        loop {
+            match rx.try_recv() {
+                Ok(RuntimeInput::LibraryProgress {
+                    client,
+                    id,
+                    done,
+                    total,
+                    ..
+                }) => {
+                    assert_eq!((client, id), (ClientId(9), 4));
+                    got.push((done, total));
+                }
+                Ok(RuntimeInput::LibraryDone { .. }) => break got,
+                Ok(other) => panic!("{other:?}"),
+                Err(_) => tokio::time::sleep(Duration::from_millis(5)).await,
+            }
+        }
+    });
+    assert_eq!(got, [(1, 3), (3, 3)]);
+}
+
+/// 0034 AC7: an update does not wait in its client's queue nor hold it up:
+/// a page asked while it runs is answered before it.
+#[test]
+fn ac7_update_beside_other_requests() {
+    use tidal_player_core::library::PageRequest;
+
+    const ME: ClientId = ClientId(720);
+    let (mut rt, library, rx, inboxes) = library_rig(&[ME]);
+    let mine = &inboxes[0];
+    let open = library.hold(&label(&update_request()));
+    let ask = |rt: &mut PlayerRuntime<_, _>, id: u64, request: LibraryRequest| {
+        rt.handle(RuntimeInput::Client(ClientInput::Library {
+            client: ME,
+            id,
+            request,
+        }));
+    };
+    ask(&mut rt, 1, update_request());
+    ask(&mut rt, 2, LibraryRequest::Page(PageRequest::Library));
+    let page = next_input(&rx);
+    assert!(
+        matches!(page, Some(RuntimeInput::LibraryDone { id: 2, .. })),
+        "the page is answered while the update runs: {page:?}"
+    );
+    rt.handle(page.unwrap());
+    // The client's own queue still runs one request at a time.
+    ask(&mut rt, 3, LibraryRequest::Page(PageRequest::FavoriteTracks));
+    let page = next_input(&rx);
+    assert!(
+        matches!(page, Some(RuntimeInput::LibraryDone { id: 3, .. })),
+        "{page:?}"
+    );
+    rt.handle(page.unwrap());
+    drop(open);
+    let done = next_input(&rx).expect("the update's answer");
+    rt.handle(done);
+    assert_eq!(
+        library_messages(mine),
+        [("reply", 2, 0, 0), ("reply", 3, 0, 0), ("reply", 1, 0, 0)]
     );
 }

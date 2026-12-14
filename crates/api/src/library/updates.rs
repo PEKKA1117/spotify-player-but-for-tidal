@@ -36,7 +36,7 @@ use tokio::sync::{OnceCell, Semaphore};
 use tokio::task::JoinSet;
 
 use super::Subject;
-use super::{AlbumDto, LARGEST, LARGEST_ITEMS, LibraryClient, LibraryError, RawPage, Result};
+use super::{AlbumDto, Progress, LARGEST, LARGEST_ITEMS, LibraryClient, LibraryError, RawPage, Result};
 
 /// The page of an artist's list (Tidal's credits caps at 50 too).
 const LIST_PAGE: u32 = 50;
@@ -58,7 +58,8 @@ impl LibraryClient {
         uuid: &str,
         artists: &[Tracked],
         hidden_words: &[String],
-        first_months: u32,
+        first_months: Option<u32>,
+        _progress: Option<Progress>,
     ) -> Result<Updates> {
         let fetched = Date::from_unix_secs(
             self.auth
@@ -68,7 +69,7 @@ impl LibraryClient {
         );
         let starts: Vec<Option<Date>> = artists
             .iter()
-            .map(|t| range_start(t.since, Some(first_months), fetched))
+            .map(|t| range_start(t.since, Some(first_months.unwrap_or(3)), fetched))
             .collect();
         // The earliest first day, `None` when one range has no lower bound.
         let earliest = starts
