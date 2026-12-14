@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0034-tracking-ranges.md)
 
-- **Status**: draft 2026-12-15
+- **Status**: approved 2026-12-15 (the user accepted the draft as written); draft 2026-12-15
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#130](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/130)
 - **Depends on**: 0032 (implemented: artist-tracking playlists; this spec replaces the parts listed under "Context"), 0005 (implemented: the socket's messages), 0006 (implemented: the library requests and their failures), 0008 (implemented: `app.toml`), 0012 (implemented: the filter), 0019 (implemented: questions), 0020 (implemented: the selection). 0033 (#126, the CLI, approved, not implemented) is revised to this spec after it lands (decision 12)
