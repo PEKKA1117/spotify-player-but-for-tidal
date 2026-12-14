@@ -243,41 +243,23 @@ fn parse_block(block: &str) -> Option<Tracking> {
     while lines.last() == Some(&"") {
         lines.pop();
     }
-    let mut lines = lines.into_iter().skip(1).peekable();
-    let artists = if let Some(line) = lines.next_if(|l| l.starts_with("since:")) {
-        // 0032's form: one since for every artist.
-        let since = parse_since(line.strip_prefix("since:")?.trim())?;
-        lines
-            .map(|line| {
-                let (id, name) = split_id(line.strip_prefix("artist:")?.trim())?;
-                // A dated line under a `since:` line mixes the forms.
-                if parse_since(name.split(' ').next().unwrap_or("")).is_some() {
-                    return None;
-                }
-                Some(Tracked {
-                    artist: ArtistRef {
-                        id,
-                        name: name.trim().to_owned(),
-                    },
-                    since,
-                })
+    // 0032's block (a `since:` line, or `artist:` lines without a since) is
+    // not read: its lines fail here (spec 0034 decision 13).
+    let artists = lines
+        .into_iter()
+        .skip(1)
+        .map(|line| {
+            let (id, rest) = split_id(line.strip_prefix("artist:")?.trim())?;
+            let (since, name) = rest.split_once(' ').unwrap_or((rest, ""));
+            Some(Tracked {
+                artist: ArtistRef {
+                    id,
+                    name: name.trim().to_owned(),
+                },
+                since: parse_since(since)?,
             })
-            .collect::<Option<Vec<_>>>()?
-    } else {
-        lines
-            .map(|line| {
-                let (id, rest) = split_id(line.strip_prefix("artist:")?.trim())?;
-                let (since, name) = rest.split_once(' ').unwrap_or((rest, ""));
-                Some(Tracked {
-                    artist: ArtistRef {
-                        id,
-                        name: name.trim().to_owned(),
-                    },
-                    since: parse_since(since)?,
-                })
-            })
-            .collect::<Option<Vec<_>>>()?
-    };
+        })
+        .collect::<Option<Vec<_>>>()?;
     (!artists.is_empty()).then_some(Tracking { artists })
 }
 
