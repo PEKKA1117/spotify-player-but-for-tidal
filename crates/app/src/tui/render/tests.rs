@@ -1576,6 +1576,10 @@ fn ac17_no_panic_any_size() {
         tracking_page(),
         new_tracks_page(),
         tracked_popup(),
+        // 0034 AC13: the Update popup, and from the start.
+        update_popup(false),
+        update_popup(true),
+        new_tracks_page_since(None),
     ];
     let sizes = (0..=120)
         .step_by(7)
@@ -5279,13 +5283,13 @@ fn tracking_description(user: &str) -> String {
         user,
         &Tracking {
             artists: [
-                artist_ref(7, "Pierce The Veil"),
-                artist_ref(8, "Sleeping With Sirens"),
+                (artist_ref(7, "Pierce The Veil"), "2026-12-08"),
+                (artist_ref(8, "Sleeping With Sirens"), "never"),
             ]
             .into_iter()
-            .map(|artist| Tracked {
+            .map(|(artist, since)| Tracked {
                 artist,
-                since: Date::parse("2026-11-01"),
+                since: Date::parse(since),
             })
             .collect(),
         },
@@ -5315,15 +5319,22 @@ fn page_of_description(description: Option<&str>) -> State {
 /// *Update contents* on *Running* of [`tracking_library`], answered with
 /// three candidates.
 fn new_tracks_page() -> State {
+    new_tracks_page_since(tidal_player_core::tracking::Date::parse("2026-11-01"))
+}
+
+/// The same with the range starting at `range_start` (`None`: all
+/// releases).
+fn new_tracks_page_since(range_start: Option<tidal_player_core::tracking::Date>) -> State {
     use tidal_player_core::library::{Candidate, Updates};
     use tidal_player_core::tracking::Date;
     let mut state = tracking_library();
     // Row 0 is *Collected Tracks*; the actions popup of *Running* lists
     // Open, Add to queue, Play next, Rename…, Edit description…, Make
-    // public, then *Update contents*.
+    // public, then *Update contents…*, whose popup `Enter` answers on
+    // *All artists*.
     let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
     keys.extend([Key::Char('j'); 6]);
-    keys.push(Key::Enter);
+    keys.extend([Key::Enter, Key::Enter]);
     let id = ask(&mut state, &keys);
     let candidates = [
         (301, "Pulse Of The Maries", "2026-11-28"),
@@ -5345,7 +5356,7 @@ fn new_tracks_page() -> State {
         id,
         LibraryResponse::Updates(Updates {
             fetched: Date::parse("2026-12-08").unwrap(),
-            range_start: Date::parse("2026-11-01"),
+            range_start,
             candidates,
             failed: vec![],
         }),
@@ -5365,11 +5376,25 @@ fn new_tracks_page() -> State {
     state
 }
 
+/// *Update contents…* (`from_start`: *…from the start…*) on *Running* of
+/// [`tracking_library`]: the popup open on *All artists*.
+fn update_popup(from_start: bool) -> State {
+    let mut state = tracking_library();
+    let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
+    keys.extend([Key::Char('j'); 6]);
+    if from_start {
+        keys.push(Key::Char('j'));
+    }
+    keys.push(Key::Enter);
+    press(&mut state, &keys);
+    state
+}
+
 /// *Edit tracked artists…* on *Running*, the favorites answered.
 fn tracked_popup() -> State {
     let mut state = tracking_library();
     let mut keys = vec![Key::Char('j'), Key::Ctrl(' ')];
-    keys.extend([Key::Char('j'); 7]);
+    keys.extend([Key::Char('j'); 8]);
     keys.push(Key::Enter);
     let id = ask(&mut state, &keys);
     answer(
@@ -5460,4 +5485,56 @@ fn ac15_tracking_popup_80x24() {
     // Tracked artists are not listed twice.
     assert_eq!(text.matches("Sleeping With Sirens").count(), 1, "{text}");
     insta::assert_snapshot!("ac15_tracking_popup_80x24", text);
+}
+
+/// 0034 AC13: the Update popup: *All artists*, then each tracked artist
+/// with its since on the right.
+#[test]
+fn ac13_update_popup_80x24() {
+    let text = draw(&update_popup(false), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "Update Running",
+            "All artists",
+            "[ ] Pierce The Veil",
+            "since 2026-12-08",
+            "[ ] Sleeping With Sirens",
+            "never",
+        ],
+    );
+    insta::assert_snapshot!("ac13_update_popup_80x24", text);
+}
+
+/// 0034 AC13: from the start: the right side of every row says so.
+#[test]
+fn ac13_update_popup_from_start_80x24() {
+    let text = draw(&update_popup(true), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "Update Running from the start",
+            "All artists",
+            "[ ] Pierce The Veil",
+            "from the start",
+        ],
+    );
+    assert_eq!(text.matches("from the start").count(), 3, "{text}");
+    assert!(!text.contains("since 2026"), "{text}");
+    insta::assert_snapshot!("ac13_update_popup_from_start_80x24", text);
+}
+
+/// 0034 AC13: a range with no lower bound says `all releases`.
+#[test]
+fn ac13_new_tracks_all_releases_80x24() {
+    let text = draw(&new_tracks_page_since(None), 80, 24);
+    assert_contains(
+        &text,
+        &[
+            "New tracks for Running · 3 tracks · all releases",
+            "2026-11-28",
+        ],
+    );
+    assert!(!text.contains("since 2026"), "{text}");
+    insta::assert_snapshot!("ac13_new_tracks_all_releases_80x24", text);
 }

@@ -11,7 +11,7 @@ use crate::tracking::Tracking;
 
 use super::page::{PageKind, Rows, Window};
 use super::select::{Held, Origin};
-use super::tracking::{self, NewTracksAdd, TrackedPicker, TrackedPlaylist};
+use super::tracking::{self, NewTracksAdd, TrackedPicker, TrackedPlaylist, UpdatePicker};
 
 /// The first row of *Add to playlist…*.
 pub const NEW_PLAYLIST: &str = "New playlist…";
@@ -144,7 +144,7 @@ impl MenuAction {
             Self::SetPublic { public: false, .. } => "Make private".into(),
             Self::CopyLink(_) => "Copy link".into(),
             Self::TrackArtists(_) => "Track artists…".into(),
-            Self::UpdateContents(_) => "Update contents".into(),
+            Self::UpdateContents(_) => "Update contents…".into(),
             Self::EditTracked(_) => "Edit tracked artists…".into(),
             Self::StopTracking(_) => "Stop tracking".into(),
             Self::TrackInPlaylist(_) => "Track in playlist…".into(),
@@ -423,6 +423,8 @@ pub enum Popup {
     },
     /// The tracked artists of a playlist, as a checklist (spec 0032).
     TrackedArtists(Box<TrackedPicker>),
+    /// The artists *Update contents…* reads, as a checklist (spec 0034).
+    Update(Box<UpdatePicker>),
 }
 
 /// One row of [`Popup::SelectionActions`] (spec 0020 "The selection

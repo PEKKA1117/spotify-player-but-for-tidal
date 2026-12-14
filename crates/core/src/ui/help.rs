@@ -462,7 +462,7 @@ fn popup_acts(popup: &Popup, command: UiCommand) -> bool {
             matches!(command, UiCommand::ChooseSelected | UiCommand::ClosePopup)
         }
         // Its keys are the fixed rows; the filter's is the keymap's.
-        Popup::TrackedArtists(_) => command == UiCommand::Search,
+        Popup::TrackedArtists(_) | Popup::Update(_) => command == UiCommand::Search,
         Popup::Confirm { .. } => command == UiCommand::ClosePopup,
         Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } => false,
     }
@@ -478,6 +478,7 @@ fn popup_has_list(popup: &Popup) -> bool {
             | Popup::Themes { .. }
             | Popup::SelectionActions { .. }
             | Popup::TrackedArtists(_)
+            | Popup::Update(_)
     )
 }
 
@@ -501,6 +502,7 @@ fn popup_title(popup: &Popup) -> &'static str {
         Popup::Themes { .. } => "Popup · Themes",
         Popup::SelectionActions { .. } => "Popup · Selection",
         Popup::TrackedArtists(_) => "Popup · Tracked artists",
+        Popup::Update(_) => "Popup · Update",
     }
 }
 

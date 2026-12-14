@@ -373,6 +373,81 @@ impl TrackedPicker {
     }
 }
 
+// --- the *Update* popup (spec 0034) ---------------------------------------------------
+
+/// The popup of *Update contents…* and *Update contents from the start…*:
+/// *All artists*, then the tracked artists in the block's order, to check
+/// the ones to update.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdatePicker {
+    uuid: String,
+    title: String,
+    /// Whether every artist is read from `never` for this update only.
+    from_start: bool,
+    artists: Vec<Tracked>,
+    checked: BTreeSet<u64>,
+    /// The cursor, over [`UpdatePicker::visible`].
+    pub cursor: usize,
+    /// The filter's text (spec 0012), and whether it is being typed.
+    pub filter: String,
+    pub typing: bool,
+}
+
+/// One row of the *Update* popup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateRow<'a> {
+    All,
+    Artist(&'a Tracked),
+}
+
+impl UpdatePicker {
+    /// The popup's title: `Update <title>`, with `from the start`.
+    pub fn title(&self) -> String {
+        match self.from_start {
+            true => format!("Update {} from the start", self.title),
+            false => format!("Update {}", self.title),
+        }
+    }
+
+    /// The rows: *All artists* always, then the artists the filter keeps.
+    pub fn visible(&self) -> Vec<UpdateRow<'_>> {
+        let needle = self.filter.trim().to_lowercase();
+        std::iter::once(UpdateRow::All)
+            .chain(
+                self.artists
+                    .iter()
+                    .filter(|t| needle.is_empty() || t.artist.name.to_lowercase().contains(&needle))
+                    .map(UpdateRow::Artist),
+            )
+            .collect()
+    }
+
+    /// The row's left side: `All artists`, or `[x] name`.
+    pub fn label(&self, row: UpdateRow<'_>) -> String {
+        match row {
+            UpdateRow::All => "All artists".to_owned(),
+            UpdateRow::Artist(t) => format!(
+                "[{}] {}",
+                if self.checked.contains(&t.artist.id) {
+                    'x'
+                } else {
+                    ' '
+                },
+                t.artist.name
+            ),
+        }
+    }
+
+    /// The row's right side: the artist's since, or `from the start`.
+    pub fn since_text(&self, row: UpdateRow<'_>) -> String {
+        match row {
+            UpdateRow::All => String::new(),
+            UpdateRow::Artist(_) if self.from_start => "from the start".to_owned(),
+            UpdateRow::Artist(t) => t.since.map_or("never".to_owned(), |d| format!("since {d}")),
+        }
+    }
+}
+
 /// Opens the checklist for `playlist` and asks for the favorite artists.
 fn open_picker(state: &mut State, playlist: TrackedPlaylist) -> Vec<Effect> {
     let tracking = parse(&playlist.description).1;

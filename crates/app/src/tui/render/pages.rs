@@ -1289,7 +1289,7 @@ pub(super) fn render_popup(state: &State, frame: &mut Frame, page: Option<Rect>,
             });
             menu(frame, look, page, &title, &labels, picker.cursor, status);
         }
-        Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } => {}
+        Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } | Popup::Update(_) => {}
     }
 }
 

@@ -1354,6 +1354,7 @@ pub(super) fn popup_command(state: &mut State, command: UiCommand) -> Vec<Effect
         // Their keys are fixed: only `ClosePopup` acts on them; the Themes
         // popup's commands are its own (above).
         Popup::TrackedArtists(picker) => return tracking::popup_command(state, picker, command),
+        popup @ Popup::Update(_) => state.popup = Some(popup),
         popup @ (Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } | Popup::Themes { .. }) => {
             state.popup = Some(popup);
         }
