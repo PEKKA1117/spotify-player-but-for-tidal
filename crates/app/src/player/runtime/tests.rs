@@ -2322,6 +2322,9 @@ fn ac17_runtime_logs_messages_and_login() {
 
 // --- 0034 AC7: progress and the update beside the queue -------------------------
 
+/// A client's inbox.
+type Inbox = mpsc::Receiver<tidal_player_core::protocol::ServerMessage>;
+
 /// A runtime whose library is a held-able fake, and one attached client
 /// with its inbox.
 fn library_rig(
@@ -2330,7 +2333,7 @@ fn library_rig(
     PlayerRuntime<FakeEngine, FakeJobs>,
     Arc<FakeLibrary>,
     Receiver<RuntimeInput>,
-    Vec<mpsc::Receiver<tidal_player_core::protocol::ServerMessage>>,
+    Vec<Inbox>,
 ) {
     use crate::ipc::server::{OUTBOX, Peer};
 
@@ -2497,7 +2500,11 @@ fn ac7_update_beside_other_requests() {
     );
     rt.handle(page.unwrap());
     // The client's own queue still runs one request at a time.
-    ask(&mut rt, 3, LibraryRequest::Page(PageRequest::FavoriteTracks));
+    ask(
+        &mut rt,
+        3,
+        LibraryRequest::Page(PageRequest::FavoriteTracks),
+    );
     let page = next_input(&rx);
     assert!(
         matches!(page, Some(RuntimeInput::LibraryDone { id: 3, .. })),

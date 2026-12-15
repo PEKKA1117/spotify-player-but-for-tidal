@@ -974,10 +974,7 @@ async fn ac4_fetch_ranges() {
         asked: Vec<String>,
     }
     let plain = |artist: u64, offsets: &[u32]| -> Vec<String> {
-        offsets
-            .iter()
-            .map(|o| list_line(artist, "-", *o))
-            .collect()
+        offsets.iter().map(|o| list_line(artist, "-", *o)).collect()
     };
     let others = |artist: u64| -> Vec<String> {
         ["EPSANDSINGLES", "COMPILATIONS"]
@@ -1018,10 +1015,11 @@ async fn ac4_fetch_ranges() {
             cap: Some(3),
             range_start: Some("2026-10-15"),
             asked: [
-                // A: from 2026-12-31 is 14 days; B: 91 days.
+                // Both ends count: A from 2026-12-31 is 15 releases, B from
+                // 2026-10-15 is 92.
                 plain(A, &[0]),
                 others(A),
-                ids_of(10_000, 0..=13),
+                ids_of(10_000, 0..=14),
                 plain(B, &[0, 50]),
                 others(B),
                 ids_of(20_000, 0..=91),
@@ -1037,7 +1035,7 @@ async fn ac4_fetch_ranges() {
             asked: [
                 plain(A, &[0]),
                 others(A),
-                ids_of(10_000, 0..=13),
+                ids_of(10_000, 0..=14),
                 plain(B, &[0, 50, 100]),
                 others(B),
                 ids_of(20_000, 0..=119),
@@ -1138,6 +1136,8 @@ async fn ac6_rate_limited_artist() {
     Mock::given(method("GET"))
         .and(path("/v1/albums/9802/tracks"))
         .respond_with(Paged::of(vec![track(98021, "ISRC98021", &[D])]))
+        // Before the catch-all of the other albums.
+        .with_priority(1)
         .mount(&server)
         .await;
     let client = client_for(&server).await;
@@ -1151,7 +1151,8 @@ async fn ac6_rate_limited_artist() {
     let failed: Vec<u64> = updates.failed.iter().map(|a| a.id).collect();
     assert_eq!(failed, [A + 1, C], "the refused and the broken artist");
     let got: Vec<u64> = updates.candidates.iter().map(|c| c.track.id.0).collect();
-    assert_eq!(got, [98011, 98021], "the others' candidates come back");
+    // Newest release first (0032 AC3): D's 2027-01-11, then A's 2027-01-10.
+    assert_eq!(got, [98021, 98011], "the others' candidates come back");
     let lines = asked(&server).await;
     let times = |line: String| lines.iter().filter(|l| **l == line).count();
     assert_eq!(times(list_line(A + 1, "-", 0)), 4, "one try and 3 retries");
@@ -1206,7 +1207,8 @@ async fn ac7_progress_reports() {
     assert_eq!(seen.last(), Some(&(6, 6)), "the last report: {seen:?}");
     assert!(seen.iter().all(|(d, t)| d <= t), "done <= total: {seen:?}");
     assert!(
-        seen.windows(2).all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1),
+        seen.windows(2)
+            .all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1),
         "never backwards: {seen:?}"
     );
     assert!(

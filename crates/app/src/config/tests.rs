@@ -1823,7 +1823,12 @@ fn ac12_tracking_first_months_cap() {
         ("default", "", None, Ok(None)),
         ("file", "tracking_first_months = 10", None, Ok(Some(10))),
         ("file at 1", "tracking_first_months = 1", None, Ok(Some(1))),
-        ("file at 120", "tracking_first_months = 120", None, Ok(Some(120))),
+        (
+            "file at 120",
+            "tracking_first_months = 120",
+            None,
+            Ok(Some(120)),
+        ),
         (
             "env over file",
             "tracking_first_months = 10",

@@ -3,8 +3,10 @@
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::sync::Semaphore;
 
 use crate::ApiResponse;
 use crate::auth::AuthError;
@@ -53,14 +55,41 @@ pub(crate) fn wait_for(
     refusal: usize,
     retry_after: Option<&str>,
 ) -> Option<Duration> {
-    let _ = (config, refusal, retry_after);
-    None
+    let step = config.backoff.get(refusal.checked_sub(1)?)?;
+    let told = retry_after
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .map(Duration::from_secs);
+    Some(told.map_or(*step, |wait| wait.min(config.retry_cap)))
+}
+
+/// The real time.
+struct TokioClock(Instant);
+
+impl Clock for TokioClock {
+    fn now(&self) -> Duration {
+        self.0.elapsed()
+    }
+
+    fn sleep(&self, wait: Duration) -> BoxFuture<()> {
+        Box::pin(tokio::time::sleep(wait))
+    }
+}
+
+/// When the next request may start.
+#[derive(Debug, Default)]
+struct Gate {
+    /// A start was at `next - spacing`.
+    next: Duration,
+    /// No start before this, for a `429`'s wait.
+    blocked_until: Duration,
 }
 
 /// Paces the requests of one update.
 pub(crate) struct Pacer {
-    _config: PaceConfig,
-    _clock: Arc<dyn Clock>,
+    config: PaceConfig,
+    clock: Arc<dyn Clock>,
+    places: Semaphore,
+    gate: Mutex<Gate>,
 }
 
 impl std::fmt::Debug for Pacer {
@@ -70,21 +99,64 @@ impl std::fmt::Debug for Pacer {
 }
 
 impl Pacer {
+    /// A pacer on the real time.
+    pub(crate) fn real(config: PaceConfig) -> Self {
+        Self::new(config, Arc::new(TokioClock(Instant::now())))
+    }
+
     pub(crate) fn new(config: PaceConfig, clock: Arc<dyn Clock>) -> Self {
         Self {
-            _config: config,
-            _clock: clock,
+            places: Semaphore::new(config.in_flight.max(1)),
+            config,
+            clock,
+            gate: Mutex::default(),
         }
     }
 
     /// Sends one request through the pacing; a `429` is waited out and the
-    /// request sent again.
+    /// request sent again, until [`wait_for`] gives up, and then the `429`
+    /// is the answer. Anything else is the answer at once.
     pub(crate) async fn run<F, Fut>(&self, mut send: F) -> Result<ApiResponse, AuthError>
     where
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<ApiResponse, AuthError>>,
     {
-        send().await
+        let mut refusals = 0;
+        loop {
+            let response = {
+                let _place = self.places.acquire().await;
+                self.wait_for_start().await;
+                send().await?
+            };
+            if response.status().as_u16() != 429 {
+                return Ok(response);
+            }
+            refusals += 1;
+            let Some(wait) = wait_for(&self.config, refusals, response.header("retry-after"))
+            else {
+                return Ok(response);
+            };
+            let until = self.clock.now() + wait;
+            let mut gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+            gate.blocked_until = gate.blocked_until.max(until);
+        }
+    }
+
+    /// Returns when a request may start, and counts it as started.
+    async fn wait_for_start(&self) {
+        loop {
+            let wait = {
+                let mut gate = self.gate.lock().unwrap_or_else(|e| e.into_inner());
+                let now = self.clock.now();
+                let earliest = gate.next.max(gate.blocked_until);
+                if now >= earliest {
+                    gate.next = now + self.config.spacing;
+                    return;
+                }
+                earliest - now
+            };
+            self.clock.sleep(wait).await;
+        }
     }
 }
 

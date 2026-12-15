@@ -197,16 +197,17 @@ impl LibraryClient {
     /// page of each list in a `Page` request; `More` carries its own
     /// `limit`. Each request is clamped to the endpoint's largest page.
     /// `hidden_words` is the hidden-version word list of the credits and of
-    /// an artist update; `first_months` (1-120, or `None`) is how far back
-    /// an update looks for an artist with no date (spec 0034 "Setting").
+    /// an artist update; `cap` (`tracking_first_months`, 1-120) is how many
+    /// months back an update looks for an artist at `never`, `None` its
+    /// whole catalogue (spec 0034 "Setting").
     pub async fn request(
         &self,
         request: LibraryRequest,
         page_size: u32,
         hidden_words: &[String],
-        first_months: impl Into<Option<u32>>,
+        cap: impl Into<Option<u32>>,
     ) -> Result<LibraryResponse> {
-        self.request_with_progress(request, page_size, hidden_words, first_months.into(), None)
+        self.request_with_progress(request, page_size, hidden_words, cap.into(), None)
             .await
     }
 
@@ -217,7 +218,7 @@ impl LibraryClient {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: &[String],
-        first_months: Option<u32>,
+        cap: Option<u32>,
         progress: Option<Progress>,
     ) -> Result<LibraryResponse> {
         match request {
@@ -292,7 +293,7 @@ impl LibraryClient {
                 Ok(LibraryResponse::Done)
             }
             LibraryRequest::ArtistUpdates { uuid, artists } => self
-                .artist_updates(&uuid, &artists, hidden_words, first_months, progress)
+                .artist_updates(&uuid, &artists, hidden_words, cap, progress)
                 .await
                 .map(LibraryResponse::Updates),
         }
@@ -1285,7 +1286,20 @@ impl LibraryClient {
         let (_, country) = self.auth.account().await;
         let mut query = vec![("countryCode", country.as_str())];
         query.extend_from_slice(extra);
-        Ok(self.auth.get(path, &query, Some(REQUEST_TIMEOUT)).await?)
+        let get = || self.auth.get(path, &query, Some(REQUEST_TIMEOUT));
+        Ok(match &self.pacer {
+            Some(pacer) => pacer.run(get).await?,
+            None => get().await?,
+        })
+    }
+
+    /// This client for one update: its requests go through a new pacer
+    /// (spec 0034 "Pacing and `429`").
+    fn paced(&self) -> Self {
+        Self {
+            pacer: Some(Arc::new(pace::Pacer::real(self.pacing.clone()))),
+            ..self.clone()
+        }
     }
 
     /// [`Self::get`], and the body decoded.

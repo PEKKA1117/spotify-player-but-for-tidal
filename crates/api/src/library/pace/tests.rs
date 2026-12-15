@@ -195,7 +195,13 @@ async fn ac6_retry_waits() {
         },
         Row {
             name: "the 4th refusal fails",
-            answers: vec![(429, None), (429, None), (429, None), (429, None), (200, None)],
+            answers: vec![
+                (429, None),
+                (429, None),
+                (429, None),
+                (429, None),
+                (200, None),
+            ],
             waits: vec![secs(2), secs(4), secs(8)],
             sent: 4,
             status: 429,

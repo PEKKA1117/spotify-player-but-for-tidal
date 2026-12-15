@@ -347,7 +347,8 @@ fn resolve_with(
         settings.library.search_page_size = int_in(&value, SEARCH_PAGE_SIZE_VAR, 1, 1000)? as u32;
     }
     if let Some(value) = get(TRACKING_FIRST_MONTHS_VAR) {
-        settings.library.first_months = Some(int_in(&value, TRACKING_FIRST_MONTHS_VAR, 1, 120)? as u32);
+        settings.library.first_months =
+            Some(int_in(&value, TRACKING_FIRST_MONTHS_VAR, 1, 120)? as u32);
     }
     // Unlike the others, an empty value is a choice: hide nothing.
     if let Some(value) = env(HIDE_VERSIONS_VAR) {

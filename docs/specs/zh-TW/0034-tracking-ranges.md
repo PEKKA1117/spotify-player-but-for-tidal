@@ -219,4 +219,9 @@ artist: 9320271 never Nico Collins
 ## 實作備註
 
 - *New tracks* 頁面的標頭（`Header::NewTracks`）帶有這次更新讀取到的藝人 ID（被要求且沒有失敗的）；`ConfirmUpdate` 的改寫把它們傳給 `Tracking::advanced`，所以新加入或沒有被要求的藝人保留它們的 since。
-- 在 S2 之前，音樂庫客戶端仍接受 `first_months: u32`，並給每位 `never` 的藝人 `fetched - first_months`，所以那時 `Updates.range_start` 一定是 `Some`。
+- 音樂庫客戶端接受 `cap: Option<u32>`（`LibraryClient::request`，以及帶進度回呼的 `request_with_progress`）；除非設定了 `tracking_first_months`，播放器的 `LibrarySettings::first_months` 是 `None`。
+- 範圍的第一天算在內：since 為 `2026-12-31` 的藝人會讀到那天發行的作品，和 0032 的基準一樣（`is_new` 的 `>=`）。
+- 節流器把 `429` 看成回應本身，連同它的標頭，並從那裡讀 `Retry-After`（整數秒；其他寫法都當作沒有 `Retry-After`）。`Retry-After: 0` 會立刻重送請求。第 4 次被拒後，`429` 一如以往成為這個請求的錯誤（`Tidal answered 429: try again in a moment`）。請求在等待 `429` 時會讓出它在 4 個同時進行名額中的位置；這段等待會擋住所有請求的開始。
+- 進度：`total` 在任一藝人或清單第一次找到某個新作品時加一，`done` 在讀完某個作品最後一頁曲目時加一；失敗的作品永遠不算完成。播放器在距上次送出的回報至少 1 秒後才送下一則；更早到的回報先保留（較晚的會取代它），在下一則允許送出的回報時或在回覆之前送出。播放器沒有計時器，所以更新本身在等待時（`429`）保留的回報也可能跟著等。
+- 更新在客戶端的佇列之外執行：runtime 依客戶端與請求 ID 記錄它，而不是放進佇列；客戶端離開時，它的更新與佇列一起被丟棄。
+- 播放器的 socket hub 新增 `progress_library`（`ipc/server.rs`），把 `LibraryProgress` 送給單一客戶端，如同 `reply_library` 送出回覆。

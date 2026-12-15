@@ -72,9 +72,10 @@ fn ac18_example_app_toml_is_the_defaults() {
     // Spec 0034 AC12: unset by default, so shown commented out.
     assert_eq!(file.tracking_first_months, None, "tracking_first_months");
     assert!(
-        text.lines()
-            .any(|l| l.trim_start_matches("# ").starts_with("tracking_first_months = ")
-                && l.starts_with('#')),
+        text.lines().any(|l| l
+            .trim_start_matches("# ")
+            .starts_with("tracking_first_months = ")
+            && l.starts_with('#')),
         "examples/app.toml: tracking_first_months commented out"
     );
     assert!(

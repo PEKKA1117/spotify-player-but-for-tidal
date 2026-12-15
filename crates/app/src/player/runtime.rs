@@ -179,9 +179,6 @@ impl Library for NoLibrary {
     }
 }
 
-/// `tracking_first_months` when nothing sets it.
-pub const DEFAULT_FIRST_MONTHS: u32 = 3;
-
 /// What the player passes to every [`Library::request`] (spec 0006 "Lists
 /// load as you scroll", "The artist's *All tracks*").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,7 +203,7 @@ impl Default for LibrarySettings {
                 .iter()
                 .map(|w| (*w).to_owned())
                 .collect(),
-            first_months: Some(DEFAULT_FIRST_MONTHS),
+            first_months: None,
         }
     }
 }
@@ -557,6 +554,9 @@ pub struct PlayerRuntime<E, J> {
     /// The library request each client has out, for the name of a failed
     /// one.
     running: HashMap<ClientId, LibraryRequest>,
+    /// The artist updates out, by client and request ID: they do not wait
+    /// in the client's queue (spec 0034 AC7).
+    updates: HashMap<(ClientId, u64), RunningUpdate>,
 }
 
 /// The hook and what it remembers between inputs.
@@ -609,6 +609,23 @@ struct LibraryQueue {
     /// A request of this client is out.
     busy: bool,
     waiting: VecDeque<(u64, LibraryRequest)>,
+}
+
+/// The least time between two progress reports to a client (spec 0034
+/// AC7).
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
+
+/// An artist update running beside its client's queue (spec 0034 "Pacing
+/// and `429`").
+#[derive(Debug)]
+struct RunningUpdate {
+    /// For the name of a failed one.
+    request: LibraryRequest,
+    /// When the last report was sent to the client.
+    sent: Option<Instant>,
+    /// A report held back by the once-a-second limit: sent with the next
+    /// one allowed, or before the answer.
+    held: Option<(u32, u32)>,
 }
 
 impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
@@ -737,6 +754,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             logs: None,
             plog: PlayerLog::new(DEFAULT_QUALITY, state_now),
             running: HashMap::new(),
+            updates: HashMap::new(),
         }
     }
 
@@ -904,7 +922,16 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 self.library_done(client, id, *result);
                 Handled::default()
             }
-            RuntimeInput::LibraryProgress { .. } => Handled::default(),
+            RuntimeInput::LibraryProgress {
+                client,
+                id,
+                done,
+                total,
+                at,
+            } => {
+                self.library_progress(client, id, (done, total), at);
+                Handled::default()
+            }
             RuntimeInput::Login { required } => {
                 let events: Vec<Event> =
                     self.hub.set_login_required(required).into_iter().collect();
@@ -1239,9 +1266,10 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 }
                 self.hub.detach(client);
                 self.running.remove(&client);
-                // Its waiting requests never run; the one out is answered
+                // Its waiting requests never run; the ones out are answered
                 // to nobody.
                 self.library.remove(&client);
+                self.updates.retain(|(owner, _), _| *owner != client);
             }
             ClientInput::Subscribe(client) => {
                 let snapshot = self.snapshot();
@@ -1252,7 +1280,22 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 id,
                 request,
             } => {
-                if self.hub.contains(client) {
+                if !self.hub.contains(client) {
+                    return Handled::default();
+                }
+                if matches!(request, LibraryRequest::ArtistUpdates { .. }) {
+                    // Beside the queue: it neither waits in it nor holds it
+                    // up (spec 0034 "Pacing and `429`").
+                    self.updates.insert(
+                        (client, id),
+                        RunningUpdate {
+                            request: request.clone(),
+                            sent: None,
+                            held: None,
+                        },
+                    );
+                    self.jobs.library(client, id, request);
+                } else {
                     let queue = self.library.entry(client).or_default();
                     queue.waiting.push_back((id, request));
                     self.library_next(client);
@@ -1321,7 +1364,21 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
     }
 
     /// A library request finished: the reply to its client, then its next.
+    /// An update's last held report goes before its answer.
     fn library_done(&mut self, client: ClientId, id: u64, result: Result<LibraryResponse, String>) {
+        if let Some(update) = self.updates.remove(&(client, id)) {
+            if let Err(reason) = &result {
+                events::request_failed(
+                    &events::request_name(&format!("{:?}", update.request)),
+                    reason,
+                );
+            }
+            if let Some((done, total)) = update.held {
+                self.hub.progress_library(client, id, done, total);
+            }
+            self.hub.reply_library(client, id, result);
+            return;
+        }
         let request = self.running.remove(&client);
         if let (Err(reason), Some(request)) = (&result, request) {
             events::request_failed(&events::request_name(&format!("{request:?}")), reason);
@@ -1331,6 +1388,26 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             queue.busy = false;
         }
         self.library_next(client);
+    }
+
+    /// A running update's report (spec 0034 AC7): to its client at most
+    /// once a second; one that comes sooner is held, and replaced by the
+    /// next.
+    fn library_progress(&mut self, client: ClientId, id: u64, report: (u32, u32), at: Instant) {
+        let Some(update) = self.updates.get_mut(&(client, id)) else {
+            return;
+        };
+        let due = update
+            .sent
+            .is_none_or(|sent| at.saturating_duration_since(sent) >= PROGRESS_EVERY);
+        if !due {
+            update.held = Some(report);
+            return;
+        }
+        update.sent = Some(at);
+        update.held = None;
+        let (done, total) = report;
+        self.hub.progress_library(client, id, done, total);
     }
 
     /// Starts expanding an `Open`'s items; it is applied in turn.
