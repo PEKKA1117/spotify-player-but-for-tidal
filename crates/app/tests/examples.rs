@@ -40,11 +40,6 @@ fn ac18_example_app_toml_is_the_defaults() {
         ("page_size", file.page_size.is_none()),
         ("search_page_size", file.search_page_size.is_none()),
         ("hide_versions", file.hide_versions.is_none()),
-        // Spec 0032 AC13.
-        (
-            "tracking_first_months",
-            file.tracking_first_months.is_none(),
-        ),
         // Spec 0010.
         ("mpris", file.mpris.is_none()),
         ("max_cover_arts", file.max_cover_arts.is_none()),
@@ -74,6 +69,15 @@ fn ac18_example_app_toml_is_the_defaults() {
     .filter_map(|(key, missing)| missing.then_some(key))
     .collect();
     assert!(missing.is_empty(), "keys not set: {missing:?}");
+    // Spec 0034 AC12: unset by default, so shown commented out.
+    assert_eq!(file.tracking_first_months, None, "tracking_first_months");
+    assert!(
+        text.lines().any(|l| l
+            .trim_start_matches("# ")
+            .starts_with("tracking_first_months = ")
+            && l.starts_with('#')),
+        "examples/app.toml: tracking_first_months commented out"
+    );
     assert!(
         text.contains("[layout]")
             && text.contains("playlist_percent")

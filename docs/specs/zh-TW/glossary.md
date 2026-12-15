@@ -144,6 +144,16 @@
 | throwaway playlist | 臨時播放清單 |
 | probe (script) | 探測 |
 | rate limited | 遭到速率限制 |
+| catalogue (an artist's whole catalogue) | 整份作品 |
+| unbounded range (no lower bound) | 無下限 |
+| cap (`tracking_first_months` as a maximum) | 上限 |
+| pacing, pacer | 節流、節流器 |
+| in flight (requests) | 同時進行中 |
+| backoff | 退避 |
+| failed artist | 失敗的藝人 |
+| skip (the `a/s/n` question's `s`) | 略過 |
+| progress (`LibraryProgress`) | 進度 |
+| callback | 回呼 |
 
 ## 臺式用法（不要用左欄）
 

@@ -12,7 +12,7 @@ use crate::library::{
 };
 use crate::protocol::Command;
 use crate::track::{AlbumRef, ArtistRef, Track, TrackId};
-use crate::tracking::{Date, Tracking, render};
+use crate::tracking::{Date, Tracked, Tracking, render};
 
 use super::super::popup::{self, MenuAction, Popup};
 use super::super::{Action, Connection, Effect, Header, Key, Load, PageKind, State, update};
@@ -54,12 +54,41 @@ fn candidate(id: u64, released: &str) -> Candidate {
     }
 }
 
+fn tracked(id: u64, name: &str, since: &str) -> Tracked {
+    Tracked {
+        artist: artist(id, name),
+        since: Some(day(since)),
+    }
+}
+
 fn description(user: &str, since: Option<&str>, artists: &[(u64, &str)]) -> String {
     render(
         user,
         &Tracking {
-            since: since.map(day),
-            artists: artists.iter().map(|(i, n)| artist(*i, n)).collect(),
+            artists: artists
+                .iter()
+                .map(|(i, n)| Tracked {
+                    artist: artist(*i, n),
+                    since: since.map(day),
+                })
+                .collect(),
+        },
+    )
+    .unwrap()
+}
+
+/// A block with its own since on every artist.
+fn description_dated(user: &str, artists: &[(u64, Option<&str>, &str)]) -> String {
+    render(
+        user,
+        &Tracking {
+            artists: artists
+                .iter()
+                .map(|(i, since, n)| Tracked {
+                    artist: artist(*i, n),
+                    since: since.map(day),
+                })
+                .collect(),
         },
     )
     .unwrap()
@@ -220,7 +249,8 @@ fn ac5_tracking_actions() {
                 "Rename…",
                 "Edit description…",
                 "Make public",
-                "Update contents",
+                "Update contents…",
+                "Update contents from the start…",
                 "Edit tracked artists…",
                 "Stop tracking",
                 "Delete playlist",
@@ -274,7 +304,8 @@ fn ac5_tracking_actions() {
     let collected = labels(&popup::collected_actions());
     for tracking in [
         "Track artists…",
-        "Update contents",
+        "Update contents…",
+        "Update contents from the start…",
         "Edit tracked artists…",
         "Stop tracking",
     ] {
@@ -347,7 +378,8 @@ fn ac6_tracked_artists_popup() {
     assert_eq!((uuid.as_str(), title), ("p1", &None));
     assert_eq!(
         description_sent(&request),
-        description("Mine", Some("2026-11-01"), &[(2, "Bo"), (3, "Cy")])
+        // Bo keeps its day; Cy, added by the save, starts at `never`.
+        description_dated("Mine", &[(2, Some("2026-11-01"), "Bo"), (3, None, "Cy")])
     );
     assert!(state.popup.is_none());
 
@@ -377,7 +409,7 @@ fn ac6_tracked_artists_popup() {
         "Stop tracking artists in Weekly? Its update date is forgotten. (y/n)"
     );
 
-    // *Track artists…* on a playlist that is not tracking: `since: never`
+    // *Track artists…* on a playlist that is not tracking: `never`
     // (and the user's text kept).
     let mut state = on_library();
     let plain = playlist(true, Some("Just words".into()));
@@ -560,17 +592,20 @@ fn ac7_track_in_playlist() {
     );
     // (The picker's rows are a Window; the message comes with the write.)
 
-    // A tracking one gets the artist appended, `since:` kept.
+    // A tracking one gets the artist appended at `never`, the others' kept.
     let mut state = on_library();
     open_picker(&mut state);
     press(&mut state, &[Key::Down, Key::Down]);
     let (id, request) = only(&press(&mut state, &[Key::Enter]));
     assert_eq!(
         description_sent(&request),
-        description(
+        description_dated(
             "Mine",
-            Some("2026-11-01"),
-            &[(1, "Ann"), (2, "Bo"), (3, "Cy")]
+            &[
+                (1, Some("2026-11-01"), "Ann"),
+                (2, Some("2026-11-01"), "Bo"),
+                (3, None, "Cy")
+            ]
         )
     );
     reply(&mut state, id, Ok(LibraryResponse::Done));
@@ -642,7 +677,7 @@ fn ac7_track_in_playlist() {
 fn updates(candidates: Vec<Candidate>, failed: Vec<ArtistRef>) -> LibraryResponse {
     LibraryResponse::Updates(Updates {
         fetched: day("2026-12-08"),
-        range_start: day("2026-11-01"),
+        range_start: Some(day("2026-11-01")),
         candidates,
         failed,
     })
@@ -650,18 +685,24 @@ fn updates(candidates: Vec<Candidate>, failed: Vec<ArtistRef>) -> LibraryRespons
 
 /// *Update contents* on the tracking playlist: the request's ID.
 fn start_update(state: &mut State) -> u64 {
-    let effects = run(
+    let mut effects = run(
         state,
         popup::playlist_actions(&tracking_playlist()),
-        "Update contents",
+        "Update contents…",
     );
+    // Two artists: the popup opens, and `Enter` on *All artists* asks.
+    if state.popup.is_some() {
+        effects = press(state, &[Key::Enter]);
+    }
     let (id, request) = only(&effects);
     assert_eq!(
         request,
         LibraryRequest::ArtistUpdates {
             uuid: "p1".into(),
-            artists: vec![artist(1, "Ann"), artist(2, "Bo")],
-            since: Some(day("2026-11-01")),
+            artists: vec![
+                tracked(1, "Ann", "2026-11-01"),
+                tracked(2, "Bo", "2026-11-01")
+            ],
         }
     );
     id
@@ -676,11 +717,14 @@ fn ac8_update_contents() {
     assert_eq!(state.history.len(), before, "the page stays where it is");
 
     // A second one while it runs is refused, with its message.
-    let effects = run(
+    let mut effects = run(
         &mut state,
         popup::playlist_actions(&tracking_playlist()),
-        "Update contents",
+        "Update contents…",
     );
+    if state.popup.is_some() {
+        effects = press(&mut state, &[Key::Enter]);
+    }
     assert_eq!(effects, vec![]);
     assert_eq!(
         message(&state),
@@ -931,8 +975,8 @@ fn ac10_confirm_update() {
         request,
         LibraryRequest::Page(crate::library::PageRequest::Playlist("p1".into()))
     );
-    // ... and the block rewritten from what it holds now, `since:` moved
-    // to the fetched day.
+    // ... and the block rewritten from what it holds now, the read
+    // artists' sinces moved to the fetched day.
     let now = description(
         "Edited elsewhere",
         Some("2026-11-01"),
@@ -942,10 +986,14 @@ fn ac10_confirm_update() {
     let (edit_id, request) = only(&effects);
     assert_eq!(
         description_sent(&request),
-        description(
+        // Eve was added meanwhile: she keeps hers (spec 0034).
+        description_dated(
             "Edited elsewhere",
-            Some("2026-12-08"),
-            &[(1, "Ann"), (2, "Bo"), (5, "Eve")]
+            &[
+                (1, Some("2026-12-08"), "Ann"),
+                (2, Some("2026-12-08"), "Bo"),
+                (5, Some("2026-11-01"), "Eve")
+            ]
         )
     );
     let before = state.history.len();
@@ -982,13 +1030,16 @@ fn ac10_confirm_update() {
     let Some(Popup::Confirm { question, .. }) = &state.popup else {
         panic!("{:?}", state.popup);
     };
-    assert_eq!(question, "Add all 1 tracks to Weekly? (y/n)");
+    assert_eq!(
+        question,
+        "Add all 1 tracks to Weekly, skip them all, or cancel? (a/s/n)"
+    );
     // `n` sends nothing.
     assert_eq!(press(&mut state, &[Key::Char('n')]), vec![]);
     assert!(state.popup.is_none());
-    // `y` sends all the rows shown.
+    // `a` sends all the rows shown.
     press(&mut state, &[Key::Char('u')]);
-    let effects = press(&mut state, &[Key::Char('y')]);
+    let effects = press(&mut state, &[Key::Char('a')]);
     let (_, request) = only(&effects);
     assert_eq!(
         request,
@@ -1001,7 +1052,7 @@ fn ac10_confirm_update() {
 
     // A failed add sends no `EditPlaylist` and leaves the page as it was.
     let mut state = new_tracks();
-    press(&mut state, &[Key::Char('u'), Key::Char('y')]);
+    press(&mut state, &[Key::Char('u'), Key::Char('a')]);
     let id = state.writes.last().unwrap().0;
     let effects = reply(&mut state, id, Err("Tidal said no".into()));
     assert_eq!(effects, vec![]);
@@ -1011,7 +1062,7 @@ fn ac10_confirm_update() {
 
     // A failed `EditPlaylist` says the date was not saved.
     let mut state = new_tracks();
-    press(&mut state, &[Key::Char('u'), Key::Char('y')]);
+    press(&mut state, &[Key::Char('u'), Key::Char('a')]);
     let id = state.writes.last().unwrap().0;
     let effects = reply(&mut state, id, Ok(LibraryResponse::Done));
     let (header_id, _) = only(&effects);
@@ -1033,7 +1084,7 @@ fn ac10_confirm_update() {
 
     // A block that is gone writes nothing.
     let mut state = new_tracks();
-    press(&mut state, &[Key::Char('u'), Key::Char('y')]);
+    press(&mut state, &[Key::Char('u'), Key::Char('a')]);
     let id = state.writes.last().unwrap().0;
     let effects = reply(&mut state, id, Ok(LibraryResponse::Done));
     let (header_id, _) = only(&effects);
@@ -1112,6 +1163,651 @@ fn ac11_stop_tracking() {
     let (_, request) = only(&effects);
     assert_eq!(description_sent(&request), "Mine");
     assert!(state.popup.is_none());
+}
+
+// --- 0034 AC8–AC11 ---------------------------------------------------------------
+
+/// An own playlist tracking Ann (since 2026-12-08), Bo (`never`) and Cy
+/// (since 2026-11-01).
+fn ranged_playlist() -> PlaylistSummary {
+    playlist(
+        true,
+        Some(description_dated(
+            "Mine",
+            &[
+                (1, Some("2026-12-08"), "Ann"),
+                (2, None, "Bo"),
+                (3, Some("2026-11-01"), "Cy"),
+            ],
+        )),
+    )
+}
+
+fn ranged_sinces(ids: &[u64]) -> Vec<Tracked> {
+    let all = [
+        (1, "Ann", Some("2026-12-08")),
+        (2, "Bo", None),
+        (3, "Cy", Some("2026-11-01")),
+    ];
+    ids.iter()
+        .map(|id| {
+            let (i, name, since) = all.iter().find(|a| a.0 == *id).unwrap();
+            Tracked {
+                artist: artist(*i, name),
+                since: since.map(day),
+            }
+        })
+        .collect()
+}
+
+/// The Update popup's title and rows: `label` and the right side.
+fn update_rows(state: &State) -> (String, Vec<(String, String)>) {
+    let Some(Popup::Update(picker)) = &state.popup else {
+        panic!("no Update popup: {:?}", state.popup);
+    };
+    (
+        picker.title(),
+        picker
+            .visible()
+            .into_iter()
+            .map(|row| (picker.label(row), picker.since_text(row)))
+            .collect(),
+    )
+}
+
+fn rows_of(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+        .collect()
+}
+
+/// The `ArtistUpdates` request in `effects`: the artists asked.
+fn update_asked(effects: &[Effect]) -> Vec<Tracked> {
+    match only(effects).1 {
+        LibraryRequest::ArtistUpdates { uuid, artists } => {
+            assert_eq!(uuid, "p1");
+            artists
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn ac8_update_popup() {
+    let playlist = ranged_playlist();
+
+    // Title, rows (*All artists* first), each artist's since on the right.
+    let mut state = on_library();
+    let effects = run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    assert_eq!(effects, vec![], "the popup sends nothing yet");
+    let (title, rows) = update_rows(&state);
+    assert_eq!(title, "Update Weekly");
+    assert_eq!(
+        rows,
+        rows_of(&[
+            ("All artists", ""),
+            ("[ ] Ann", "since 2026-12-08"),
+            ("[ ] Bo", "never"),
+            ("[ ] Cy", "since 2026-11-01"),
+        ])
+    );
+
+    // `space` checks an artist, not *All artists*.
+    key_char(&mut state, ' ');
+    assert!(
+        update_rows(&state)
+            .1
+            .iter()
+            .all(|r| !r.0.starts_with("[x]"))
+    );
+    press(&mut state, &[Key::Down]);
+    key_char(&mut state, ' ');
+    press(&mut state, &[Key::Down, Key::Down]);
+    key_char(&mut state, ' ');
+    key_char(&mut state, ' ');
+    key_char(&mut state, ' ');
+    let labels: Vec<String> = update_rows(&state).1.into_iter().map(|r| r.0).collect();
+    assert_eq!(labels, ["All artists", "[x] Ann", "[ ] Bo", "[x] Cy"]);
+
+    // `Enter` with artists checked updates them, in the block's order,
+    // each with its since; the cursor's row plays no part.
+    let effects = press(&mut state, &[Key::Enter]);
+    assert_eq!(update_asked(&effects), ranged_sinces(&[1, 3]));
+    assert!(state.popup.is_none());
+    assert_eq!(message(&state), Some("Looking for new tracks for Weekly…"));
+
+    // With none checked, the row under the cursor: an artist...
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    press(&mut state, &[Key::Down, Key::Down]);
+    let effects = press(&mut state, &[Key::Enter]);
+    assert_eq!(update_asked(&effects), ranged_sinces(&[2]));
+    assert!(state.popup.is_none());
+
+    // ... or every artist on *All artists*.
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    let effects = press(&mut state, &[Key::Enter]);
+    assert_eq!(update_asked(&effects), ranged_sinces(&[1, 2, 3]));
+
+    // `Esc` closes and sends nothing.
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    press(&mut state, &[Key::Down]);
+    key_char(&mut state, ' ');
+    assert_eq!(press(&mut state, &[Key::Esc]), vec![]);
+    assert!(state.popup.is_none());
+    assert_eq!(message(&state), None);
+
+    // `/` filters (*All artists* stays); `Esc` while typing clears the
+    // filter and keeps the popup; `Enter` stops typing.
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    key_char(&mut state, '/');
+    typed(&mut state, "c");
+    let labels: Vec<String> = update_rows(&state).1.into_iter().map(|r| r.0).collect();
+    assert_eq!(labels, ["All artists", "[ ] Cy"]);
+    press(&mut state, &[Key::Esc]);
+    assert_eq!(update_rows(&state).1.len(), 4);
+    key_char(&mut state, '/');
+    typed(&mut state, "c");
+    press(&mut state, &[Key::Enter, Key::Down]);
+    let effects = press(&mut state, &[Key::Enter]);
+    assert_eq!(update_asked(&effects), ranged_sinces(&[3]));
+
+    // From the start: the title and the right side say so, every chosen
+    // artist is sent at `never`, and nothing is written to the block.
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents from the start…",
+    );
+    let (title, rows) = update_rows(&state);
+    assert_eq!(title, "Update Weekly from the start");
+    assert_eq!(
+        rows,
+        rows_of(&[
+            ("All artists", ""),
+            ("[ ] Ann", "from the start"),
+            ("[ ] Bo", "from the start"),
+            ("[ ] Cy", "from the start"),
+        ])
+    );
+    let effects = press(&mut state, &[Key::Enter]);
+    let asked = update_asked(&effects);
+    assert!(effects.iter().all(|e| !matches!(
+        e,
+        Effect::Library {
+            request: LibraryRequest::EditPlaylist { .. },
+            ..
+        }
+    )));
+    assert_eq!(
+        asked
+            .iter()
+            .map(|t| (t.artist.id, t.since))
+            .collect::<Vec<_>>(),
+        [(1, None), (2, None), (3, None)]
+    );
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents from the start…",
+    );
+    press(&mut state, &[Key::Down, Key::Enter]);
+    // (the cursor moved to Ann; Enter updates her alone)
+    assert!(state.popup.is_none());
+
+    // One tracked artist: no popup, the request at once.
+    let one = playlist_of(&[(1, Some("2026-12-08"), "Ann")]);
+    let mut state = on_library();
+    let effects = run(
+        &mut state,
+        popup::playlist_actions(&one),
+        "Update contents…",
+    );
+    assert!(state.popup.is_none());
+    assert_eq!(update_asked(&effects), ranged_sinces(&[1]));
+    let mut state = on_library();
+    let effects = run(
+        &mut state,
+        popup::playlist_actions(&one),
+        "Update contents from the start…",
+    );
+    assert!(state.popup.is_none());
+    let asked = update_asked(&effects);
+    assert_eq!(
+        asked
+            .iter()
+            .map(|t| (t.artist.id, t.since))
+            .collect::<Vec<_>>(),
+        [(1, None)]
+    );
+
+    // An update that runs is refused with its message, from the popup too.
+    let mut state = on_library();
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    press(&mut state, &[Key::Enter]);
+    run(
+        &mut state,
+        popup::playlist_actions(&playlist),
+        "Update contents…",
+    );
+    let effects = if state.popup.is_some() {
+        press(&mut state, &[Key::Enter])
+    } else {
+        vec![]
+    };
+    assert_eq!(effects, vec![]);
+    assert_eq!(
+        message(&state),
+        Some("Already looking for new tracks for Weekly")
+    );
+}
+
+fn playlist_of(artists: &[(u64, Option<&str>, &str)]) -> PlaylistSummary {
+    playlist(true, Some(description_dated("Mine", artists)))
+}
+
+#[test]
+fn ac9_actions_and_new_artists() {
+    // An own tracking playlist: the four actions, in 0032's place.
+    let actions = labels(&popup::playlist_actions(&ranged_playlist()));
+    assert_eq!(
+        actions,
+        [
+            "Open",
+            "Add to queue",
+            "Play next",
+            "Rename…",
+            "Edit description…",
+            "Make public",
+            "Update contents…",
+            "Update contents from the start…",
+            "Edit tracked artists…",
+            "Stop tracking",
+            "Delete playlist",
+            "Copy link",
+        ]
+    );
+    // One that does not track, and a followed one, offer none of them.
+    for plain in [
+        playlist(true, None),
+        playlist(false, ranged_playlist().description),
+    ] {
+        let actions = labels(&popup::playlist_actions(&plain));
+        assert!(
+            !actions.iter().any(|l| l.starts_with("Update")),
+            "{actions:?}"
+        );
+    }
+
+    // *Track artists…*, *Edit tracked artists…*: `never` for the added,
+    // the sinces of the others kept (Cy is added, Ann kept, Bo dropped).
+    let mut state = on_library();
+    open_checklist(&mut state, &ranged_playlist(), "Edit tracked artists…");
+    // Rows: Ann, Bo, Cy (tracked), Di.
+    press(
+        &mut state,
+        &[Key::Down, Key::Char(' '), Key::Down, Key::Down],
+    );
+    key_char(&mut state, ' ');
+    let (_, request) = only(&press(&mut state, &[Key::Enter]));
+    assert_eq!(
+        description_sent(&request),
+        description_dated(
+            "Mine",
+            &[
+                (1, Some("2026-12-08"), "Ann"),
+                (3, Some("2026-11-01"), "Cy"),
+                (4, None, "Di")
+            ]
+        )
+    );
+
+    let mut state = on_library();
+    let plain = playlist(true, Some("Just words".into()));
+    open_checklist(&mut state, &plain, "Track artists…");
+    press(&mut state, &[Key::Char(' ')]);
+    let (_, request) = only(&press(&mut state, &[Key::Enter]));
+    assert_eq!(
+        description_sent(&request),
+        description_dated("Just words", &[(2, None, "Bo")])
+    );
+
+    // *Track in playlist…* appends at `never`, the others kept; its
+    // *New playlist…* writes `never` too.
+    let mut state = on_library();
+    open_picker(&mut state);
+    press(&mut state, &[Key::Down, Key::Down]);
+    let (_, request) = only(&press(&mut state, &[Key::Enter]));
+    assert_eq!(
+        description_sent(&request),
+        description_dated(
+            "Mine",
+            &[
+                (1, Some("2026-11-01"), "Ann"),
+                (2, Some("2026-11-01"), "Bo"),
+                (3, None, "Cy")
+            ]
+        )
+    );
+    let mut state = on_library();
+    open_picker(&mut state);
+    press(&mut state, &[Key::Enter, Key::Enter]);
+    let (_, request) = only(&press(&mut state, &[Key::Enter]));
+    assert_eq!(
+        request,
+        LibraryRequest::CreatePlaylist {
+            title: "Cy".into(),
+            description: description_dated("", &[(3, None, "Cy")]),
+        }
+    );
+}
+
+/// A *New tracks* page of an update that read Ann and Bo, the answer
+/// `range_start` and `failed` as given.
+fn new_tracks_with(range_start: Option<&str>, failed: Vec<ArtistRef>) -> State {
+    let mut state = on_library();
+    let id = start_update(&mut state);
+    reply(
+        &mut state,
+        id,
+        Ok(LibraryResponse::Updates(Updates {
+            fetched: day("2026-12-08"),
+            range_start: range_start.map(day),
+            candidates: vec![
+                candidate(10, "2026-11-28"),
+                candidate(11, "2026-11-20"),
+                candidate(12, "2026-11-05"),
+            ],
+            failed,
+        })),
+    );
+    state
+}
+
+/// `u` on `state`'s page, then `key` to the question; the one request.
+fn answer_question(state: &mut State, key: char) -> Vec<Effect> {
+    press(state, &[Key::Char('u')]);
+    key_char(state, key)
+}
+
+/// The header read of a confirm that went on to `Page`: replies with
+/// `description` and returns the `EditPlaylist`'s ID and request.
+fn read_header(
+    state: &mut State,
+    effects: &[Effect],
+    description: String,
+) -> (u64, LibraryRequest) {
+    let (id, request) = only(effects);
+    assert_eq!(
+        request,
+        LibraryRequest::Page(crate::library::PageRequest::Playlist("p1".into()))
+    );
+    only(&reply(state, id, Ok(header(Some(description)))))
+}
+
+#[test]
+fn ac10_confirm_or_skip() {
+    // The question carries the shown count.
+    let mut state = new_tracks();
+    assert_eq!(press(&mut state, &[Key::Char('u')]), vec![]);
+    let Some(Popup::Confirm { question, .. }) = &state.popup else {
+        panic!("{:?}", state.popup);
+    };
+    assert_eq!(
+        question,
+        "Add all 3 tracks to Weekly, skip them all, or cancel? (a/s/n)"
+    );
+    // `n` and `Esc` send nothing and the page stays.
+    for key in [Key::Char('n'), Key::Esc] {
+        assert_eq!(press(&mut state, &[key]), vec![], "{key:?}");
+        assert!(state.popup.is_none());
+        assert_eq!(state.page().kind, PageKind::NewTracks("p1".into()));
+        press(&mut state, &[Key::Char('u')]);
+    }
+    // `y` is not an answer here.
+    assert_eq!(press(&mut state, &[Key::Char('y')]), vec![]);
+    assert!(matches!(state.popup, Some(Popup::Confirm { .. })));
+
+    // After a filter, `N` is the rows shown.
+    let mut state = new_tracks();
+    key_char(&mut state, '/');
+    typed(&mut state, "Song 10");
+    press(&mut state, &[Key::Enter]);
+    press(&mut state, &[Key::Char('u')]);
+    let Some(Popup::Confirm { question, .. }) = &state.popup else {
+        panic!("{:?}", state.popup);
+    };
+    assert_eq!(
+        question,
+        "Add all 1 tracks to Weekly, skip them all, or cancel? (a/s/n)"
+    );
+
+    // The block as it is when the header is read again: Ann and Bo were
+    // asked, Bo failed; Eve was added meanwhile; Dan was removed.
+    let now = || {
+        description_dated(
+            "Edited elsewhere",
+            &[
+                (1, Some("2026-11-01"), "Ann"),
+                (2, None, "Bo"),
+                (5, Some("2026-10-01"), "Eve"),
+            ],
+        )
+    };
+    let moved = || {
+        description_dated(
+            "Edited elsewhere",
+            &[
+                (1, Some("2026-12-08"), "Ann"),
+                (2, None, "Bo"),
+                (5, Some("2026-10-01"), "Eve"),
+            ],
+        )
+    };
+
+    // `a` adds all, then rewrites the block: only read artists move.
+    let mut state = new_tracks_with(Some("2026-11-01"), vec![artist(2, "Bo")]);
+    let effects = answer_question(&mut state, 'a');
+    let (id, request) = only(&effects);
+    assert_eq!(
+        request,
+        LibraryRequest::AddToPlaylist {
+            uuid: "p1".into(),
+            tracks: vec![TrackId(10), TrackId(11), TrackId(12)],
+            allow_duplicates: false,
+        }
+    );
+    let effects = reply(&mut state, id, Ok(LibraryResponse::Done));
+    let (edit_id, request) = read_header(&mut state, &effects, now());
+    assert_eq!(description_sent(&request), moved());
+    let before = state.history.len();
+    let effects = reply(&mut state, edit_id, Ok(LibraryResponse::Done));
+    assert_eq!(message(&state), Some("Added 3 tracks to Weekly"));
+    assert_eq!(state.history.len(), before - 1);
+    assert!(
+        !state
+            .history
+            .iter()
+            .any(|p| matches!(p.kind, PageKind::NewTracks(_)))
+    );
+    assert!(!requests(&effects).is_empty());
+
+    // `s` adds nothing and sends one `EditPlaylist` (after the header).
+    let mut state = new_tracks_with(Some("2026-11-01"), vec![artist(2, "Bo")]);
+    let effects = answer_question(&mut state, 's');
+    assert!(
+        !requests(&effects)
+            .iter()
+            .any(|(_, r)| matches!(r, LibraryRequest::AddToPlaylist { .. })),
+        "{effects:?}"
+    );
+    let (edit_id, request) = read_header(&mut state, &effects, now());
+    assert_eq!(description_sent(&request), moved());
+    let before = state.history.len();
+    reply(&mut state, edit_id, Ok(LibraryResponse::Done));
+    assert_eq!(message(&state), Some("Skipped 3 tracks for Weekly"));
+    assert_eq!(state.history.len(), before - 1);
+    assert!(
+        !state
+            .history
+            .iter()
+            .any(|p| matches!(p.kind, PageKind::NewTracks(_)))
+    );
+
+    // `s` under a filter counts the rows shown.
+    let mut state = new_tracks();
+    key_char(&mut state, '/');
+    typed(&mut state, "Song 10");
+    press(&mut state, &[Key::Enter]);
+    let effects = answer_question(&mut state, 's');
+    let (edit_id, _) = read_header(&mut state, &effects, now());
+    reply(&mut state, edit_id, Ok(LibraryResponse::Done));
+    assert_eq!(message(&state), Some("Skipped 1 track for Weekly"));
+
+    // The failures after a skip.
+    let mut state = new_tracks();
+    let effects = answer_question(&mut state, 's');
+    let (edit_id, _) = read_header(&mut state, &effects, now());
+    reply(&mut state, edit_id, Err("boom".into()));
+    assert_eq!(
+        message(&state),
+        Some("The update date of Weekly was not saved")
+    );
+    let mut state = new_tracks();
+    let effects = answer_question(&mut state, 's');
+    let (id, _) = only(&effects);
+    let effects = reply(&mut state, id, Err("boom".into()));
+    assert!(
+        !requests(&effects)
+            .iter()
+            .any(|(_, r)| matches!(r, LibraryRequest::EditPlaylist { .. })),
+        "{effects:?}"
+    );
+    assert_eq!(
+        message(&state),
+        Some("The update date of Weekly was not saved")
+    );
+    let mut state = new_tracks();
+    let effects = answer_question(&mut state, 's');
+    let (id, _) = only(&effects);
+    let effects = reply(&mut state, id, Ok(header(Some("plain".into()))));
+    assert!(
+        !requests(&effects)
+            .iter()
+            .any(|(_, r)| matches!(r, LibraryRequest::EditPlaylist { .. })),
+        "{effects:?}"
+    );
+    assert_eq!(
+        message(&state),
+        Some("Skipped 3 tracks for Weekly; it no longer tracks artists")
+    );
+
+    // The add's own failures keep 0032's messages.
+    let mut state = new_tracks();
+    let effects = answer_question(&mut state, 'a');
+    let (id, _) = only(&effects);
+    let effects = reply(&mut state, id, Ok(LibraryResponse::Done));
+    let (edit_id, _) = read_header(&mut state, &effects, now());
+    reply(&mut state, edit_id, Err("boom".into()));
+    assert_eq!(
+        message(&state),
+        Some("Added 3 tracks to Weekly, but its update date was not saved")
+    );
+
+    // With a selection `u` adds at once, as 0032: no question.
+    let mut state = new_tracks();
+    press(&mut state, &[Key::Char('s'), Key::Char('c')]);
+    let effects = press(&mut state, &[Key::Char('u')]);
+    assert!(state.popup.is_none());
+    assert!(matches!(
+        only(&effects).1,
+        LibraryRequest::AddToPlaylist { .. }
+    ));
+}
+
+#[test]
+fn ac11_range_texts() {
+    let none = |range_start: Option<&str>, failed: Vec<ArtistRef>| {
+        LibraryResponse::Updates(Updates {
+            fetched: day("2026-12-08"),
+            range_start: range_start.map(day),
+            candidates: vec![],
+            failed,
+        })
+    };
+    // The answer's messages.
+    let table: Vec<(&str, LibraryResponse, &str)> = vec![
+        (
+            "a date",
+            none(Some("2026-11-01"), vec![]),
+            "No new tracks for Weekly since 2026-11-01",
+        ),
+        (
+            "unbounded",
+            none(None, vec![]),
+            "No new tracks for Weekly in all releases",
+        ),
+        (
+            "mixed artists: the earliest date",
+            none(Some("2026-10-15"), vec![]),
+            "No new tracks for Weekly since 2026-10-15",
+        ),
+        (
+            "none, one failed",
+            none(None, vec![artist(2, "Bo")]),
+            "No new tracks for Weekly; could not load Bo",
+        ),
+    ];
+    for (name, answer, expected) in table {
+        let mut state = on_library();
+        let id = start_update(&mut state);
+        reply(&mut state, id, Ok(answer));
+        assert_eq!(message(&state), Some(expected), "{name}");
+    }
+
+    // The page's title.
+    let titles = [
+        (Some("2026-11-01"), "since 2026-11-01"),
+        (Some("2026-10-15"), "since 2026-10-15"),
+        (None, "all releases"),
+    ];
+    for (range_start, tail) in titles {
+        let state = new_tracks_with(range_start, vec![]);
+        assert_eq!(
+            state.page().title(),
+            format!("New tracks for Weekly · 3 tracks · {tail}")
+        );
+    }
 }
 
 // --- AC12 ---------------------------------------------------------------------
@@ -1201,4 +1897,35 @@ fn ac12_marks_and_description() {
     typed(&mut state, "!");
     let (_, request) = only(&press(&mut state, &[Key::Enter]));
     assert_eq!(description_sent(&request), "Words!");
+}
+
+/// 0034 AC7: the progress of the update with that ID is shown in the
+/// message row; another ID, and one that has been answered, change nothing.
+#[test]
+fn ac7_progress_message() {
+    let mut state = on_library();
+    let id = start_update(&mut state);
+    let progress = |state: &mut State, id: u64, done: u32, total: u32| {
+        update(state, Action::LibraryProgress { id, done, total })
+    };
+    assert_eq!(progress(&mut state, id, 3, 12), vec![]);
+    assert_eq!(
+        message(&state),
+        Some("Looking for new tracks for Weekly… 3/12 releases")
+    );
+    // The next report replaces it.
+    progress(&mut state, id, 12, 12);
+    assert_eq!(
+        message(&state),
+        Some("Looking for new tracks for Weekly… 12/12 releases")
+    );
+    // Another request's progress is ignored.
+    state.message = Some("Something else".into());
+    progress(&mut state, id + 100, 1, 2);
+    assert_eq!(message(&state), Some("Something else"));
+    // So is a late one, after the answer.
+    reply(&mut state, id, Ok(updates(vec![], vec![])));
+    let answered = state.message.clone();
+    progress(&mut state, id, 5, 12);
+    assert_eq!(state.message, answered);
 }

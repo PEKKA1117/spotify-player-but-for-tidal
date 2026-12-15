@@ -259,6 +259,10 @@ pub struct FakeLibrary {
     seen: Mutex<Vec<(LibraryRequest, u32, Vec<String>)>>,
     errors: Mutex<HashMap<String, String>>,
     gates: Mutex<HashMap<String, Receiver<()>>>,
+    /// What every request reports to its progress callback, in order.
+    reports: Mutex<Vec<(u32, u32)>>,
+    /// The `first_months` each request got.
+    months: Mutex<Vec<Option<u32>>>,
 }
 
 /// A request's name in the fakes: the UUID of a `DeletePlaylist`.
@@ -290,6 +294,11 @@ impl FakeLibrary {
         open
     }
 
+    /// Every request reports `reports` as its progress, before it waits.
+    pub fn report(&self, reports: &[(u32, u32)]) {
+        *self.reports.lock().unwrap() = reports.to_vec();
+    }
+
     /// The labels of the requests started, in order.
     pub fn started(&self) -> Vec<String> {
         self.started.lock().unwrap().clone()
@@ -307,10 +316,17 @@ impl Library for FakeLibrary {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
-        _first_months: u32,
+        first_months: Option<u32>,
+        progress: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
             let name = label(&request);
+            self.months.lock().unwrap().push(first_months);
+            if let Some(progress) = progress {
+                for (done, total) in self.reports.lock().unwrap().iter() {
+                    progress(*done, *total);
+                }
+            }
             self.started.lock().unwrap().push(name.clone());
             self.seen
                 .lock()
@@ -335,6 +351,7 @@ impl Jobs for FakeJobs {
         let settings = self.library_settings.clone();
         let page_size = settings.page_size_for(&request);
         let library = self.library.clone();
+        let progress = progress_to(&self.results, client, id);
         std::thread::spawn(move || {
             let result = match library {
                 Some(library) => tokio::runtime::Builder::new_current_thread()
@@ -345,6 +362,7 @@ impl Jobs for FakeJobs {
                         page_size,
                         settings.hidden_words,
                         settings.first_months,
+                        progress,
                     )),
                 None => Err("library not available".to_owned()),
             };

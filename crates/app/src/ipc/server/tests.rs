@@ -258,6 +258,7 @@ impl View {
             ServerMessage::Event(Event::ShuttingDown)
             | ServerMessage::Reply { .. }
             | ServerMessage::LibraryReply { .. }
+            | ServerMessage::LibraryProgress { .. }
             | ServerMessage::DevicesReply { .. }
             | ServerMessage::LogsReply { .. } => {}
         }
@@ -525,6 +526,9 @@ impl ModelClient {
                 }
                 ServerMessage::Reply { result, .. } => assert_eq!(result, Ok(())),
                 ServerMessage::LibraryReply { id, .. } => panic!("unasked library reply {id}"),
+                ServerMessage::LibraryProgress { id, .. } => {
+                    panic!("unasked library progress {id}")
+                }
                 ServerMessage::DevicesReply { id, .. } => panic!("unasked devices reply {id}"),
                 ServerMessage::LogsReply { id, .. } => panic!("unasked logs reply {id}"),
             }

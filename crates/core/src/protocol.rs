@@ -126,6 +126,14 @@ pub enum ServerMessage {
         id: u64,
         result: Result<LibraryResponse, String>,
     },
+    /// The progress of a `Library` request, sent to the asking client only
+    /// (not an [`Event`]): `done` of `total` releases read so far (spec 0034
+    /// AC7).
+    LibraryProgress {
+        id: u64,
+        done: u32,
+        total: u32,
+    },
     /// The answer to a `Devices` request, sent to the asking client only:
     /// the player's devices right now, or why not (spec 0014).
     DevicesReply {

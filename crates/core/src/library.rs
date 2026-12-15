@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::lyrics::Lyrics;
 use crate::track::{ArtistRef, Track, TrackId};
-use crate::tracking::Date;
+use crate::tracking::{Date, Tracked};
 
 /// What kind of release an album is (`type` in Tidal's album object).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -381,14 +381,10 @@ pub enum LibraryRequest {
     SetPlaylistPublic { uuid: String, public: bool },
     /// → [`LibraryResponse::Done`].
     DeletePlaylist { uuid: String },
-    /// Finds the new tracks of `artists` for the playlist `uuid` since
-    /// `since` (`None`: the first update's range), spec 0032
+    /// Finds the new tracks of `artists` for the playlist `uuid`, each over
+    /// the range its own since gives (specs 0032, 0034)
     /// → [`LibraryResponse::Updates`].
-    ArtistUpdates {
-        uuid: String,
-        artists: Vec<ArtistRef>,
-        since: Option<Date>,
-    },
+    ArtistUpdates { uuid: String, artists: Vec<Tracked> },
 }
 
 /// The player's answer to a [`LibraryRequest`], sent as
@@ -418,9 +414,9 @@ pub struct Updates {
     /// The player's UTC date when the update ran: the baseline a confirm
     /// writes (spec 0032 decision 21).
     pub fetched: Date,
-    /// The range's first day: the baseline, or `first_months` before
-    /// `fetched` when there was none.
-    pub range_start: Date,
+    /// The earliest first day of the asked artists' ranges; `None` when one
+    /// of them is unbounded.
+    pub range_start: Option<Date>,
     pub candidates: Vec<Candidate>,
     /// The artists whose requests failed, left out of `candidates`.
     pub failed: Vec<ArtistRef>,

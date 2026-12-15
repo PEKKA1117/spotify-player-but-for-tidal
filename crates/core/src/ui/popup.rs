@@ -11,7 +11,7 @@ use crate::tracking::Tracking;
 
 use super::page::{PageKind, Rows, Window};
 use super::select::{Held, Origin};
-use super::tracking::{self, NewTracksAdd, TrackedPicker, TrackedPlaylist};
+use super::tracking::{self, NewTracksAdd, TrackedPicker, TrackedPlaylist, UpdatePicker};
 
 /// The first row of *Add to playlist…*.
 pub const NEW_PLAYLIST: &str = "New playlist…";
@@ -110,8 +110,11 @@ pub enum MenuAction {
     CopyLink(Link),
     /// *Track artists…* (spec 0032): an own playlist that is not tracking.
     TrackArtists(TrackedPlaylist),
-    /// *Update contents* (spec 0032).
+    /// *Update contents…* (specs 0032, 0034): opens the Update popup.
     UpdateContents(TrackedPlaylist),
+    /// *Update contents from the start…* (spec 0034): the same popup, every
+    /// chosen artist read from `never` for this update only.
+    UpdateFromStart(TrackedPlaylist),
     /// *Edit tracked artists…* (spec 0032).
     EditTracked(TrackedPlaylist),
     /// *Stop tracking* (spec 0032): asks first.
@@ -144,7 +147,8 @@ impl MenuAction {
             Self::SetPublic { public: false, .. } => "Make private".into(),
             Self::CopyLink(_) => "Copy link".into(),
             Self::TrackArtists(_) => "Track artists…".into(),
-            Self::UpdateContents(_) => "Update contents".into(),
+            Self::UpdateContents(_) => "Update contents…".into(),
+            Self::UpdateFromStart(_) => "Update contents from the start…".into(),
             Self::EditTracked(_) => "Edit tracked artists…".into(),
             Self::StopTracking(_) => "Stop tracking".into(),
             Self::TrackInPlaylist(_) => "Track in playlist…".into(),
@@ -186,7 +190,8 @@ pub enum Confirmed {
         title: String,
         user_text: String,
     },
-    /// Add all the rows of a *New tracks* page (spec 0032).
+    /// Add all the rows of a *New tracks* page (spec 0032); `a` of the
+    /// `a/s/n` question (spec 0034), whose `s` skips them.
     AddNew(NewTracksAdd),
     /// The same, although a track is in a loaded copy of the playlist.
     AddNewAgain(NewTracksAdd),
@@ -423,6 +428,8 @@ pub enum Popup {
     },
     /// The tracked artists of a playlist, as a checklist (spec 0032).
     TrackedArtists(Box<TrackedPicker>),
+    /// The artists *Update contents…* reads, as a checklist (spec 0034).
+    Update(Box<UpdatePicker>),
 }
 
 /// One row of [`Popup::SelectionActions`] (spec 0020 "The selection

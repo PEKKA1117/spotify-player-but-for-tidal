@@ -45,7 +45,14 @@ use crate::auth::{AuthError, Authenticator};
 use crate::metadata::{ArtistDto, REQUEST_TIMEOUT, TrackDto};
 
 mod browse;
+mod pace;
 mod updates;
+
+pub use pace::PaceConfig;
+
+/// What an update reports as it goes: `(done, total)` releases (spec 0034
+/// AC7). Called from the update's own tasks.
+pub type Progress = Arc<dyn Fn(u32, u32) + Send + Sync>;
 
 /// Tidal's `subStatus` for an unknown item (on a `404`).
 const SUB_STATUS_NOT_FOUND: u64 = 2001;
@@ -161,6 +168,11 @@ pub struct LibraryClient {
     auth: Arc<Authenticator>,
     /// The credits' `dataApiPath` per artist ID.
     credit_paths: Arc<Mutex<HashMap<u64, String>>>,
+    /// How an update's requests are paced (spec 0034).
+    pacing: PaceConfig,
+    /// The pacer of the update this client was made for; `None` for every
+    /// other request.
+    pacer: Option<Arc<pace::Pacer>>,
 }
 
 impl LibraryClient {
@@ -168,21 +180,46 @@ impl LibraryClient {
         Self {
             auth,
             credit_paths: Arc::default(),
+            pacing: PaceConfig::production(),
+            pacer: None,
         }
+    }
+
+    /// Paces an update's requests as `pacing` says, not as the player does
+    /// (spec 0034): for tests that cannot wait a quarter second a request.
+    #[must_use]
+    pub fn with_pacing(mut self, pacing: PaceConfig) -> Self {
+        self.pacing = pacing;
+        self
     }
 
     /// Answers one request. `page_size` (1-10 000) is the size of the first
     /// page of each list in a `Page` request; `More` carries its own
     /// `limit`. Each request is clamped to the endpoint's largest page.
     /// `hidden_words` is the hidden-version word list of the credits and of
-    /// an artist update; `first_months` (1-120) is how far back an update
-    /// with no baseline looks (spec 0032).
+    /// an artist update; `cap` (`tracking_first_months`, 1-120) is how many
+    /// months back an update looks for an artist at `never`, `None` its
+    /// whole catalogue (spec 0034 "Setting").
     pub async fn request(
         &self,
         request: LibraryRequest,
         page_size: u32,
         hidden_words: &[String],
-        first_months: u32,
+        cap: impl Into<Option<u32>>,
+    ) -> Result<LibraryResponse> {
+        self.request_with_progress(request, page_size, hidden_words, cap.into(), None)
+            .await
+    }
+
+    /// [`Self::request`]; an artist update tells `progress` how many of the
+    /// releases found it has read (spec 0034 AC7).
+    pub async fn request_with_progress(
+        &self,
+        request: LibraryRequest,
+        page_size: u32,
+        hidden_words: &[String],
+        cap: Option<u32>,
+        progress: Option<Progress>,
     ) -> Result<LibraryResponse> {
         match request {
             LibraryRequest::Page(page) => {
@@ -255,12 +292,8 @@ impl LibraryClient {
                 self.set_playlist_public(&uuid, public).await?;
                 Ok(LibraryResponse::Done)
             }
-            LibraryRequest::ArtistUpdates {
-                uuid,
-                artists,
-                since,
-            } => self
-                .artist_updates(&uuid, &artists, since, hidden_words, first_months)
+            LibraryRequest::ArtistUpdates { uuid, artists } => self
+                .artist_updates(&uuid, &artists, hidden_words, cap, progress)
                 .await
                 .map(LibraryResponse::Updates),
         }
@@ -1253,7 +1286,20 @@ impl LibraryClient {
         let (_, country) = self.auth.account().await;
         let mut query = vec![("countryCode", country.as_str())];
         query.extend_from_slice(extra);
-        Ok(self.auth.get(path, &query, Some(REQUEST_TIMEOUT)).await?)
+        let get = || self.auth.get(path, &query, Some(REQUEST_TIMEOUT));
+        Ok(match &self.pacer {
+            Some(pacer) => pacer.run(get).await?,
+            None => get().await?,
+        })
+    }
+
+    /// This client for one update: its requests go through a new pacer
+    /// (spec 0034 "Pacing and `429`").
+    fn paced(&self) -> Self {
+        Self {
+            pacer: Some(Arc::new(pace::Pacer::real(self.pacing.clone()))),
+            ..self.clone()
+        }
     }
 
     /// [`Self::get`], and the body decoded.

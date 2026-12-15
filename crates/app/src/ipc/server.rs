@@ -197,6 +197,12 @@ impl Hub {
         self.send(client, ServerMessage::LibraryReply { id, result });
     }
 
+    /// The progress of library request `id` of `client` (it alone gets it;
+    /// spec 0034 AC7).
+    pub fn progress_library(&mut self, client: ClientId, id: u64, done: u32, total: u32) {
+        self.send(client, ServerMessage::LibraryProgress { id, done, total });
+    }
+
     /// Answers device list request `id` of `client` (it alone gets it).
     pub fn reply_devices(
         &mut self,

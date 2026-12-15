@@ -384,6 +384,21 @@ fn ac2_framing() {
         vec![Ok(reply)]
     );
 
+    // 0034 AC7: library progress, to the asking client only.
+    let progress = ServerMessage::LibraryProgress {
+        id: 4,
+        done: 3,
+        total: 9,
+    };
+    assert_eq!(
+        encode(&progress),
+        b"{\"LibraryProgress\":{\"id\":4,\"done\":3,\"total\":9}}\n"
+    );
+    assert_eq!(
+        Decoder::<ServerMessage>::new().feed(&encode(&progress)),
+        vec![Ok(progress)]
+    );
+
     // The real limit: a 17 MiB line is refused once it passes 16 MiB,
     // and never held whole.
     let mut decoder = Decoder::<ClientMessage>::new();

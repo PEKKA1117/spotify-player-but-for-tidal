@@ -4,6 +4,7 @@
 # 0032 — 追蹤藝人的播放清單
 
 - **狀態**：implemented (2026-12-09)；approved 2026-12-08（使用者照提案接受決策 14–22，並要求實作）；draft 2026-12-08
+- **部分由此取代**：[0034](0034-tracking-ranges.md)（#130）：區塊的 `since:` 行、首次更新的時間範圍與 `tracking_first_months`、*Update contents* 動作與請求、確認的問題與基準日，以及節流；被取代的行已標示
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#125](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/125)（CLI 對應的是 [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)）
 - **相依於**：0006（implemented：頁面、動作彈出視窗、播放清單選擇器、藝人的清單、隱藏版本的字詞、整份清單的載入）、0008（implemented：`app.toml`、按鍵對應、按鍵說明）、0012（implemented：篩選）、0013（implemented：按鍵提示）、0019（implemented：`y/n` 問題、`confirm_removals`）、0020（implemented：選取）、0022（implemented：自己播放清單的動作、頁面標題下的描述、`EditPlaylist`）、0028（implemented：*Collected Tracks*，它不是 Tidal 播放清單）、0031（implemented：排序視窗）
@@ -135,16 +136,16 @@ artist: 9320271 Nico Collins
 - **AC1** — 狀態區塊（`tracking::parse(description) -> (user_text, Option<Tracking>)`、`tracking::user_text(description)`（最後一個提示行之前的文字，不論區塊是否損壞）與 `tracking::render(user_text, &Tracking) -> Result<String, TooLong>`，表格）：上面的範例可來回轉換；空的使用者文字；`since: never`；含空格、標點與 CJK 的名稱；`\r\n` 與行尾空格；兩個提示行時，最後一個開始區塊；每一種損壞的形式（沒有 `since:`、無效的日期、沒有 ID 的 `artist:`、沒有藝人、多出的行、之後還有一行）在 `parse` 中都給出整份文字與 `None`，在 `user_text` 中則給出提示行之前的文字；51 位藝人與 4001 個字元被拒絕，50 位藝人與剛好 4000 個字元則不會
 - **AC2** — 日期（`tracking::Date`，表格）：解析與輸出 `YYYY-MM-DD`；Tidal 的 `releaseDate` 與 `streamStartDate` 形式；`minus_months` 會把日期夾在月底內（`2026-05-31` − 3 = `2026-02-28`，閏年）並可跨年；`is_new(release, stream_start, range_start, fetched)`：在第一天、前一天、未來的 `streamStartDate`、沒有 `streamStartDate`
 - **AC3** — 候選曲目（`tracking::candidates(...)`，純函式，表格）：沒有被追蹤藝人的曲目捨棄；曲目上的客串算數；不可串流與隱藏版本的曲目捨棄，混音版保留；播放清單曲目的 ID 或 ISRC 會讓候選曲目被捨棄；跨藝人與清單，每個 ID 與每個 ISRC 只留一個，保留較早的發行項目，再來是較小的 ID；最新的發行項目在前，同一個發行項目內依專輯的順序
-- **AC4** — 取得（`tidal-player-api`，錄製的測試資料）：三份清單以每頁 50 筆、由新到舊的方式請求，並在讀完第一個最後一筆發行項目早於時間範圍的頁面後停止翻頁；只請求新發行項目的曲目；整份播放清單被載入；`since: never` 從取得日期起算，使用 `tracking_first_months`；清單或專輯失敗的藝人列在 `failed` 中，其他藝人的候選曲目照常回傳；播放清單載入失敗則請求失敗；`Track.isrc` 從專輯曲目與播放清單項目讀取
-- **AC5** — 動作（表格）：自己的播放清單未追蹤 → *Track artists…*；自己的且追蹤中 → *Update contents*、*Edit tracked artists…*、*Stop tracking*，位置如上；區塊損壞 → *Track artists…*；收藏（追蹤）的播放清單、*Collected Tracks* → 都沒有；藝人的列或頁面 → *Go to radio* 之後的 *Track in playlist…*
+- **AC4** — 取得（`tidal-player-api`，錄製的測試資料）：三份清單以每頁 50 筆、由新到舊的方式請求，並在讀完第一個最後一筆發行項目早於時間範圍的頁面後停止翻頁；只請求新發行項目的曲目；整份播放清單被載入；`since: never` 從取得日期起算，使用 `tracking_first_months`；清單或專輯失敗的藝人列在 `failed` 中，其他藝人的候選曲目照常回傳；播放清單載入失敗則請求失敗；`Track.isrc` 從專輯曲目與播放清單項目讀取 *（已由 [0034](0034-tracking-ranges.md) 取代）*
+- **AC5** — 動作（表格）：自己的播放清單未追蹤 → *Track artists…*；自己的且追蹤中 → *Update contents*、*Edit tracked artists…*、*Stop tracking*，位置如上；區塊損壞 → *Track artists…*；收藏（追蹤）的播放清單、*Collected Tracks* → 都沒有；藝人的列或頁面 → *Go to radio* 之後的 *Track in playlist…* *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **AC6** — Tracked artists 彈出視窗（表格）：列是先被追蹤的藝人（已勾選），再是未追蹤的收藏藝人；`space` 切換；`Enter` 送出一次 `EditPlaylist`，其描述是使用者的文字加上區塊，區塊內是已勾選的藝人與舊的 `since:`（新的為 `never`）；沒有改變則不送出任何東西；什麼都沒勾選則詢問 *Stop tracking* 的問題；超過 50 位藝人或 4000 個字元則不送出任何東西並顯示訊息；`Esc` 不送出任何東西
 - **AC7** — *Track in playlist…*（表格）：選擇器的標題與列；未追蹤的播放清單得到 `since: never` 的區塊；追蹤中的則把該藝人附加上去，保留 `since:`；已追蹤則不送出任何東西並顯示訊息；*New playlist…* 送出 `CreatePlaylist`，以區塊為描述（輸入的文字在它上方）；上限與 AC6 相同
-- **AC8** — *Update contents*（表格）：請求帶有播放清單的 UUID、藝人與基準日；執行期間的訊息；同一份播放清單上的第二次被拒絕並顯示它的訊息；有候選曲目時開啟頁面；沒有、沒有但有失敗與全部失敗，給出上述訊息且不開啟頁面；有些失敗時頁面開啟，訊息指出它們
+- **AC8** — *Update contents*（表格）：請求帶有播放清單的 UUID、藝人與基準日；執行期間的訊息；同一份播放清單上的第二次被拒絕並顯示它的訊息；有候選曲目時開啟頁面；沒有、沒有但有失敗與全部失敗，給出上述訊息且不開啟頁面；有些失敗時頁面開啟，訊息指出它們 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **AC9** — New tracks 頁面（表格）：標題；帶有發行日期的列；`Enter`、`Z`、動作彈出視窗、篩選、曲目排序與選取的作用都和任何曲目清單相同；離開不送出任何東西；歷程的往回與往前保留列；同一份播放清單新的 *Update contents* 取代它
-- **AC10** — 確認（表格）：有選取時按 `u`，依顯示的順序送出選取曲目的 `AddToPlaylist`，然後在 `Done` 之後，送出 `EditPlaylist`，其 `since:` 為取得日期，並帶有描述目前的使用者文字與藝人；沒有選取時按 `u` 會以顯示的數量詢問，`y` 送出所有顯示的列，`n` 什麼都不送；加入失敗則不送出 `EditPlaylist`，頁面保持原樣；`EditPlaylist` 失敗則顯示 `Added <N> tracks to <title>, but its update date was not saved`；成功顯示 `Added <N> tracks to <title>`、回到上一頁、把頁面從歷程中移除，並重新取得播放清單的頁面；在其他任何地方按 `u` 什麼都不做
+- **AC10** — 確認（表格）：有選取時按 `u`，依顯示的順序送出選取曲目的 `AddToPlaylist`，然後在 `Done` 之後，送出 `EditPlaylist`，其 `since:` 為取得日期，並帶有描述目前的使用者文字與藝人；沒有選取時按 `u` 會以顯示的數量詢問，`y` 送出所有顯示的列，`n` 什麼都不送；加入失敗則不送出 `EditPlaylist`，頁面保持原樣；`EditPlaylist` 失敗則顯示 `Added <N> tracks to <title>, but its update date was not saved`；成功顯示 `Added <N> tracks to <title>`、回到上一頁、把頁面從歷程中移除，並重新取得播放清單的頁面；在其他任何地方按 `u` 什麼都不做 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **AC11** — *Stop tracking*（表格）：`confirm_removals` 開啟時以上面的文字詢問，關閉時立即作用；`y` 送出僅含使用者文字的 `EditPlaylist`；`n`／`Esc` 不送出任何東西
 - **AC12** — 標記與描述（表格）：只有音樂庫 Playlists 視窗中追蹤中的列有 `↻ `，其他地方都沒有，篩選與依名稱排序都忽略它；頁面標題的 `tracking` 部分（一到三個名稱，然後是數量）；描述列只顯示使用者的文字，為空時沒有描述列，區塊損壞時顯示整份文字；*Edit description…* 以使用者的文字開啟，儲存時保留區塊
-- **AC13** — 設定：`tracking_first_months` 是 1–120 的整數，預設 3，`TIDAL_PLAYER_TRACKING_FIRST_MONTHS` 可覆寫它，超出範圍是 0008 的設定錯誤；`examples/app.toml` 列出它；播放器把它傳給音樂庫客戶端
+- **AC13** — 設定：`tracking_first_months` 是 1–120 的整數，預設 3，`TIDAL_PLAYER_TRACKING_FIRST_MONTHS` 可覆寫它，超出範圍是 0008 的設定錯誤；`examples/app.toml` 列出它；播放器把它傳給音樂庫客戶端 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **AC14** — 按鍵對應與說明：`ConfirmUpdate` 是預設綁定 `u`、且不綁定其他任何按鍵的指令；它與它的文字都在按鍵說明中，離開 New tracks 頁面則變暗；Tracked artists 彈出視窗的說明列
 - **AC15** — 繪製（`insta`，以肉眼審閱，加上 `contains`）：在 80 × 24 下，有選取的 New tracks 頁面、帶有追蹤中列的音樂庫 Playlists 視窗、追蹤中播放清單的頁面（標題與使用者的文字）、Tracked artists 彈出視窗；上述每一個從 1 × 1 到 200 × 60 都不會 panic（0004 AC17 的測試，新增列）
 - **AC16** — 文件：`docs/tui.md` 有「Artist-tracking playlists」與這些動作，`docs/config.md` 有 `tracking_first_months` 與 `ConfirmUpdate`，`examples/app.toml` 與 `examples/keymap.toml` 有它們，`README.md` 提到這項功能，zh-TW 版本相符；0006 與 0022 的「Out of scope」中本規格涵蓋的各行指向這裡
@@ -156,10 +157,10 @@ artist: 9320271 Nico Collins
 - **更新期間播放清單變動**（在別處加入了曲目）：去重用的是載入當時的清單，所以期間加入的曲目可能被重複加入。頁面的加入如 *Add to playlist…* 一樣，經過 0006 的重複檢查
 - **更新期間描述變動**（在另一個應用程式中編輯）：曲目加入之後，TUI 會再讀一次播放清單的標頭，並依當時它所持有的內容（使用者的文字與藝人）改寫區塊，只移動 `since:`。已經損壞或消失的區塊不寫入任何東西：`Added <N> tracks to <title>; it no longer tracks artists`
 - **Tidal 上已移除的藝人**（`404`）：算作失敗的藝人並指名，和其他失敗相同
-- **遭到速率限制（`429`）**：請求被拒絕的藝人算作失敗的藝人；這裡不等待 Tidal 的 `Retry-After`（0006 的請求也不等）
+- **遭到速率限制（`429`）**：請求被拒絕的藝人算作失敗的藝人；這裡不等待 Tidal 的 `Retry-After`（0006 的請求也不等） *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **沒有 `releaseDate` 的發行項目**：不算新的（無法放進時間範圍）；不計入任何訊息
 - **晚上傳的舊歌**（`releaseDate` 比 `streamStartDate` 早好幾年，見「事實與假設」）：不提供，因為時間範圍是依 `releaseDate` 判斷的（決策 2）。*Sped Up* 這類晚上架的版本，反正也會被預設的 `hide_versions` 隱藏
-- **有數百個發行項目的被追蹤藝人**：翻頁在時間範圍的第一天處停止，所以一次更新對每位藝人大約讀三頁，外加每個新發行項目一次；首次更新若 `tracking_first_months` 很長，讀取的就更多
+- **有數百個發行項目的被追蹤藝人**：翻頁在時間範圍的第一天處停止，所以一次更新對每位藝人大約讀三頁，外加每個新發行項目一次；首次更新若 `tracking_first_months` 很長，讀取的就更多 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 - **同一個發行項目出現在兩份清單中**（某位藝人的單曲列在另一位被追蹤藝人的 *Appears on* 中）：它的曲目每次更新只取得一次
 - **許多候選曲目**：頁面是一整份清單（不翻頁）；加入如 0006 AC7 一樣每批 100 首
 - **被追蹤藝人的名稱改變**：區塊保留舊名稱，直到編輯藝人為止；不依名稱取得任何東西
@@ -232,7 +233,7 @@ artist: 9320271 Nico Collins
 使用者於 2026-12-08 在 #125 中回答：
 
 1. **狀態放在哪裡**：播放清單的 Tidal 描述，放在一段以白話說明的提示之後，提示說明這由 tidal-player 維護、不要手動編輯；損壞的區塊是「沒有追蹤」，從不是錯誤。*（落選：本機的狀態檔，它不會在裝置之間同步）*
-2. **基準日**：上次確認更新的那一天，與每個發行項目的 `releaseDate` 比較；第一次更新提供最近 `tracking_first_months` 個月
+2. **基準日**：上次確認更新的那一天，與每個發行項目的 `releaseDate` 比較；第一次更新提供最近 `tracking_first_months` 個月 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 3. **顯示了但沒有挑選的曲目不會被記住**：確認更新時基準日往前移，所以它們不會再被提供
 4. **「客串」從哪裡來**：留給本規格決定（在 15 回答）
 5. **替代版本**以 `hide_versions` 捨棄；混音版保留，並由頁面的篩選縮小範圍
@@ -247,7 +248,7 @@ artist: 9320271 Nico Collins
 
 本草案提出，使用者於 2026-12-08 照提案接受：
 
-14. **區塊的格式**：提示行、`since:`，以及每位藝人一行 `artist: <id> <name>`（見上文）。*其他選項*：一行 JSON（較短，但在 Tidal 的應用程式中無法閱讀）；只有 ID 而沒有名稱（較短，但 TUI 為了顯示 `tracking …` 得取得每一個名稱）
+14. **區塊的格式**：提示行、`since:`，以及每位藝人一行 `artist: <id> <name>`（見上文）。*其他選項*：一行 JSON（較短，但在 Tidal 的應用程式中無法閱讀）；只有 ID 而沒有名稱（較短，但 TUI 為了顯示 `tracking …` 得取得每一個名稱） *（已由 [0034](0034-tracking-ranges.md) 取代）*
 15. **新曲目的來源**：藝人的專輯、EP 與單曲，以及 *Appears on*，然後把每個新發行項目的曲目篩選成曲目上有該藝人的。不使用 *All tracks*（credits）：探測發現它漏掉客串的單曲、依人氣排序，而且必須整份讀取。*其他選項*：*Appears on* 加上 *All tracks*（像 TryHardNinja 這樣的藝人要多 6 次請求，在探測中只多得到 1 首客串曲目）
 16. **開始與編輯共用一個彈出視窗**：*Track artists…* 與 *Edit tracked artists…* 開啟同一份核取清單（被追蹤的藝人，然後是收藏）。*其他選項*：在彈出視窗中搜尋藝人（每按一個鍵就一次搜尋請求，而且是新種類的彈出視窗）；分開的 *Add artist…* / *Remove artist…* 動作
 17. **去重**：依曲目 ID 與 ISRC，對照播放清單與候選曲目之間，保留較早的發行項目。*其他選項*：只依曲目 ID（單曲的曲目與專輯中它的副本都會被提供，兩者都選就都加入）；保留較晚的發行項目（專輯中的副本）
@@ -255,7 +256,7 @@ artist: 9320271 Nico Collins
 19. **標記**：音樂庫中列的標題之前加 `↻ `；頁面標題中加 `tracking <names>`。*其他選項*：一欄；標題之後的後綴
 20. **上限**：50 位藝人、4000 個字元。*其他選項*：只限字元（120 位藝人的更新至少要讀 360 份清單）
 21. **寫入的基準日**是取得候選曲目的那一天，而不是確認的那一天，所以在兩者之間發行的項目下次會被提供。*其他選項*：確認的那一天
-22. **首次更新的時間範圍**：`tracking_first_months`，預設 3，由播放器讀取。*其他選項*：固定 3 個月；每次第一次更新時詢問
+22. **首次更新的時間範圍**：`tracking_first_months`，預設 3，由播放器讀取。*其他選項*：固定 3 個月；每次第一次更新時詢問 *（已由 [0034](0034-tracking-ranges.md) 取代）*
 
 <a id="out-of-scope"></a>
 ## 不在範圍內

@@ -1914,10 +1914,12 @@ fn ac14_tracking_in_help() {
         description: crate::tracking::render(
             "",
             &crate::tracking::Tracking {
-                since: None,
-                artists: vec![ArtistRef {
-                    id: 1,
-                    name: "Ann".into(),
+                artists: vec![crate::tracking::Tracked {
+                    artist: ArtistRef {
+                        id: 1,
+                        name: "Ann".into(),
+                    },
+                    since: None,
                 }],
             },
         )
@@ -1948,6 +1950,65 @@ fn ac14_tracking_in_help() {
     for wanted in [
         ("space", "check / uncheck"),
         ("enter", "save"),
+        ("esc", "cancel"),
+    ] {
+        assert!(
+            rows.contains(&(wanted.0.to_owned(), wanted.1.to_owned())),
+            "{wanted:?} in {rows:?}"
+        );
+    }
+}
+
+/// Spec 0034 AC13 (keys): the Update popup's rows, and the `a/s/n`
+/// question's.
+#[test]
+fn update_popup_rows_in_the_help() {
+    let artist = |id: u64, name: &str| crate::tracking::Tracked {
+        artist: ArtistRef {
+            id,
+            name: name.into(),
+        },
+        since: None,
+    };
+    let tracking = PlaylistSummary {
+        uuid: "p1".into(),
+        title: "Mine".into(),
+        tracks: None,
+        duration: None,
+        own: true,
+        description: crate::tracking::render(
+            "",
+            &crate::tracking::Tracking {
+                artists: vec![artist(1, "Ann"), artist(2, "Bo")],
+            },
+        )
+        .ok(),
+        public: false,
+    };
+    let actions = super::super::popup::playlist_actions(&tracking);
+    let cursor = actions
+        .iter()
+        .position(|a| a.label() == "Update contents…")
+        .unwrap();
+    let mut state = with_queue();
+    state.popup = Some(Popup::Actions {
+        title: "Mine".into(),
+        actions,
+        cursor,
+    });
+    update(&mut state, Action::Key(Key::Enter));
+    assert!(matches!(state.popup, Some(Popup::Update(_))));
+    let rows: Vec<(String, String)> = help(&state)
+        .into_iter()
+        .find(|s| s.title == "Popup · Update")
+        .expect("a section for the popup")
+        .rows
+        .into_iter()
+        .map(|r| (r.keys, r.text))
+        .collect();
+    for wanted in [
+        ("space", "check / uncheck"),
+        ("enter", "update"),
         ("esc", "cancel"),
     ] {
         assert!(

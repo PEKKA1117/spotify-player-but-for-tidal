@@ -453,6 +453,9 @@ impl<C: Connector> Session<C> {
                 Ok(Some(ServerMessage::LibraryReply { id, result })) => {
                     actions.push(Action::LibraryReply { id, result })
                 }
+                Ok(Some(ServerMessage::LibraryProgress { id, done, total })) => {
+                    actions.push(Action::LibraryProgress { id, done, total })
+                }
                 Ok(Some(ServerMessage::DevicesReply { id, result })) => {
                     actions.push(Action::DevicesReply { id, result })
                 }

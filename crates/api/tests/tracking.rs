@@ -1,4 +1,5 @@
-//! Spec 0032, fetching an artist-tracking update over HTTP: AC4. No real
+//! Specs 0032 and 0034, fetching an artist-tracking update over HTTP: AC4,
+//! its ranges, `429` and progress. No real
 //! network: a `wiremock` server answers with lists built from the shapes in
 //! `fixtures/tracking/`.
 
@@ -10,10 +11,10 @@ use serde_json::{Value, json};
 use tidal_player_api::auth::{
     AuthConfig, Authenticator, ManualClock, MemoryStore, Session, SessionStore,
 };
-use tidal_player_api::library::LibraryClient;
+use tidal_player_api::library::{LibraryClient, PaceConfig, Progress};
 use tidal_player_core::ArtistRef;
 use tidal_player_core::library::{DEFAULT_HIDDEN_VERSIONS, LibraryRequest, LibraryResponse};
-use tidal_player_core::tracking::Date;
+use tidal_player_core::tracking::{Date, Tracked};
 use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
@@ -268,7 +269,25 @@ async fn client_for(server: &MockServer) -> LibraryClient {
     );
     let clock = Arc::new(ManualClock::new(t0()));
     let auth = Authenticator::new(config, store, session(), clock).unwrap();
-    LibraryClient::new(Arc::new(auth))
+    LibraryClient::new(Arc::new(auth)).with_pacing(fast())
+}
+
+/// No pacing worth waiting for: the pacer's own table is its unit test.
+fn fast() -> PaceConfig {
+    PaceConfig {
+        in_flight: 64,
+        spacing: Duration::ZERO,
+        retry_cap: Duration::from_secs(30),
+        backoff: vec![Duration::from_millis(1); 3],
+    }
+}
+
+/// Every artist at the same `since`.
+fn tracked(ids: &[u64], since: Option<Date>) -> Vec<Tracked> {
+    refs(ids)
+        .into_iter()
+        .map(|artist| Tracked { artist, since })
+        .collect()
 }
 
 fn refs(ids: &[u64]) -> Vec<ArtistRef> {
@@ -772,8 +791,7 @@ async fn ac4_fetch_updates() {
         let client = client_for(&server).await;
         let request = LibraryRequest::ArtistUpdates {
             uuid: UUID.to_owned(),
-            artists: refs(&case.artists),
-            since: case.since.map(date),
+            artists: tracked(&case.artists, case.since.map(date)),
         };
         let got = client
             .request(request, 100, &words(), case.first_months)
@@ -789,7 +807,7 @@ async fn ac4_fetch_updates() {
                 );
                 assert_eq!(
                     updates.range_start,
-                    date(want.range_start),
+                    Some(date(want.range_start)),
                     "{}: range",
                     case.name
                 );
@@ -867,8 +885,7 @@ async fn ac4_artists_in_parallel_at_most_four() {
     let client = client_for(&server).await;
     let request = LibraryRequest::ArtistUpdates {
         uuid: UUID.to_owned(),
-        artists: refs(&ids),
-        since: None,
+        artists: tracked(&ids, None),
     };
     let got = client.request(request, 100, &words(), 3).await.unwrap();
     let LibraryResponse::Updates(updates) = got else {
@@ -898,5 +915,304 @@ async fn ac4_artists_in_parallel_at_most_four() {
     assert_eq!(
         busiest, 4,
         "at most four artists at a time, and four at once"
+    );
+}
+
+// --- spec 0034 -----------------------------------------------------------------
+
+fn tracked_at(since: &[(u64, Option<&str>)]) -> Vec<Tracked> {
+    since
+        .iter()
+        .map(|(id, since)| Tracked {
+            artist: refs(&[*id]).remove(0),
+            since: since.map(date),
+        })
+        .collect()
+}
+
+async fn updates_of(
+    client: &LibraryClient,
+    artists: Vec<Tracked>,
+    cap: Option<u32>,
+    progress: Option<Progress>,
+) -> tidal_player_core::library::Updates {
+    let request = LibraryRequest::ArtistUpdates {
+        uuid: UUID.to_owned(),
+        artists,
+    };
+    match client
+        .request_with_progress(request, 100, &words(), cap, progress)
+        .await
+        .expect("an answer")
+    {
+        LibraryResponse::Updates(updates) => updates,
+        other => panic!("not updates: {other:?}"),
+    }
+}
+
+/// `n` releases of ids from `base`, newest first, a day apart from
+/// 2027-01-14.
+fn catalogue(base: u64, n: u64) -> Vec<Value> {
+    dated(base, n)
+}
+
+fn ids_of(base: u64, range: std::ops::RangeInclusive<u64>) -> Vec<String> {
+    range.map(|i| tracks_line(base + i)).collect()
+}
+
+/// AC4 (0034): each artist over its own range; `None` pages every list to
+/// its end and asks every release's tracks; a cap stops as 0032; the range
+/// is the earliest start, `None` when one is unbounded; only the asked
+/// artists are read.
+#[tokio::test]
+async fn ac4_fetch_ranges() {
+    struct Row {
+        name: &'static str,
+        artists: Vec<(u64, Option<&'static str>)>,
+        cap: Option<u32>,
+        range_start: Option<&'static str>,
+        asked: Vec<String>,
+    }
+    let plain = |artist: u64, offsets: &[u32]| -> Vec<String> {
+        offsets.iter().map(|o| list_line(artist, "-", *o)).collect()
+    };
+    let others = |artist: u64| -> Vec<String> {
+        ["EPSANDSINGLES", "COMPILATIONS"]
+            .iter()
+            .map(|f| list_line(artist, f, 0))
+            .collect()
+    };
+    let table = vec![
+        Row {
+            name: "never without a cap: every page, every release",
+            artists: vec![(A, None)],
+            cap: None,
+            range_start: None,
+            asked: [
+                plain(A, &[0, 50, 100]),
+                others(A),
+                ids_of(10_000, 0..=119),
+                vec![playlist_line(0)],
+            ]
+            .concat(),
+        },
+        Row {
+            name: "never with a cap stops as 0032 does",
+            artists: vec![(A, None)],
+            cap: Some(3),
+            range_start: Some("2026-10-15"),
+            asked: [
+                plain(A, &[0, 50]),
+                others(A),
+                ids_of(10_000, 0..=91),
+                vec![playlist_line(0)],
+            ]
+            .concat(),
+        },
+        Row {
+            name: "a date ignores the cap and the earliest range is reported",
+            artists: vec![(A, Some("2026-12-31")), (B, None)],
+            cap: Some(3),
+            range_start: Some("2026-10-15"),
+            asked: [
+                // Both ends count: A from 2026-12-31 is 15 releases, B from
+                // 2026-10-15 is 92.
+                plain(A, &[0]),
+                others(A),
+                ids_of(10_000, 0..=14),
+                plain(B, &[0, 50]),
+                others(B),
+                ids_of(20_000, 0..=91),
+                vec![playlist_line(0)],
+            ]
+            .concat(),
+        },
+        Row {
+            name: "a date and an unbounded artist: no lower bound",
+            artists: vec![(A, Some("2026-12-31")), (B, None)],
+            cap: None,
+            range_start: None,
+            asked: [
+                plain(A, &[0]),
+                others(A),
+                ids_of(10_000, 0..=14),
+                plain(B, &[0, 50, 100]),
+                others(B),
+                ids_of(20_000, 0..=119),
+                vec![playlist_line(0)],
+            ]
+            .concat(),
+        },
+        Row {
+            name: "only the asked artists are read",
+            artists: vec![(B, Some("2027-01-10"))],
+            cap: None,
+            range_start: Some("2027-01-10"),
+            asked: [
+                plain(B, &[0]),
+                others(B),
+                ids_of(20_000, 0..=4),
+                vec![playlist_line(0)],
+            ]
+            .concat(),
+        },
+    ];
+    for row in table {
+        let server = MockServer::start().await;
+        let mut world = World::new(vec![
+            (A, [catalogue(10_000, 120), vec![], vec![]]),
+            (B, [catalogue(20_000, 120), vec![], vec![]]),
+        ]);
+        world.other_albums_empty = true;
+        world.mount(&server).await;
+        let client = client_for(&server).await;
+        let updates = updates_of(&client, tracked_at(&row.artists), row.cap, None).await;
+        assert_eq!(
+            updates.range_start,
+            row.range_start.map(date),
+            "{}: range_start",
+            row.name
+        );
+        assert!(updates.failed.is_empty(), "{}: failed", row.name);
+        let mut want = row.asked.clone();
+        want.sort();
+        assert_eq!(asked(&server).await, want, "{}: requests", row.name);
+    }
+}
+
+/// AC6 (0034): a `429` is waited out and sent again, up to three times; the
+/// 4th refusal fails the artist and the others' candidates come back; a
+/// `5xx` is not sent again.
+#[tokio::test]
+async fn ac6_rate_limited_artist() {
+    const C: u64 = 3003;
+    const D: u64 = 3004;
+    let server = MockServer::start().await;
+    let mut world = World::new(vec![(
+        A,
+        [vec![new_on(9801, "2027-01-10")], vec![], vec![]],
+    )])
+    .tracks(9801, vec![track(98011, "ISRC98011", &[A])]);
+    world.other_albums_empty = true;
+    world.mount(&server).await;
+    let refused = || {
+        ResponseTemplate::new(429)
+            .insert_header("Retry-After", "0")
+            .set_body_raw("{}", "application/json")
+    };
+    let list = |artist: u64| {
+        Mock::given(method("GET"))
+            .and(path(format!("/v1/artists/{artist}/albums")))
+            .and(query_param_is_missing("filter"))
+    };
+    async fn empty(server: &MockServer, artist: u64) {
+        for filter in ["EPSANDSINGLES", "COMPILATIONS"] {
+            Mock::given(method("GET"))
+                .and(path(format!("/v1/artists/{artist}/albums")))
+                .and(query_param("filter", filter))
+                .respond_with(Paged::of(Vec::new()))
+                .mount(server)
+                .await;
+        }
+    }
+    // B: refused every time. C: a server error. D: refused once.
+    list(A + 1).respond_with(refused()).mount(&server).await;
+    empty(&server, A + 1).await;
+    list(C)
+        .respond_with(error(500, SERVER_500))
+        .mount(&server)
+        .await;
+    empty(&server, C).await;
+    list(D)
+        .respond_with(refused())
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    list(D)
+        .respond_with(Paged::of(vec![new_on(9802, "2027-01-11")]))
+        .mount(&server)
+        .await;
+    empty(&server, D).await;
+    Mock::given(method("GET"))
+        .and(path("/v1/albums/9802/tracks"))
+        .respond_with(Paged::of(vec![track(98021, "ISRC98021", &[D])]))
+        // Before the catch-all of the other albums.
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let client = client_for(&server).await;
+    let updates = updates_of(
+        &client,
+        tracked_at(&[(A, None), (A + 1, None), (C, None), (D, None)]),
+        Some(3),
+        None,
+    )
+    .await;
+    let failed: Vec<u64> = updates.failed.iter().map(|a| a.id).collect();
+    assert_eq!(failed, [A + 1, C], "the refused and the broken artist");
+    let got: Vec<u64> = updates.candidates.iter().map(|c| c.track.id.0).collect();
+    // Newest release first (0032 AC3): D's 2027-01-11, then A's 2027-01-10.
+    assert_eq!(got, [98021, 98011], "the others' candidates come back");
+    let lines = asked(&server).await;
+    let times = |line: String| lines.iter().filter(|l| **l == line).count();
+    assert_eq!(times(list_line(A + 1, "-", 0)), 4, "one try and 3 retries");
+    assert_eq!(times(list_line(C, "-", 0)), 1, "a 5xx is not retried");
+    assert_eq!(times(list_line(D, "-", 0)), 2, "refused once, then read");
+}
+
+/// AC7 (0034): the client reports `(done, total)` as releases are found and
+/// read; a release of two artists counts once.
+#[tokio::test]
+async fn ac7_progress_reports() {
+    let server = MockServer::start().await;
+    let mut world = World::new(vec![
+        (
+            A,
+            [
+                vec![
+                    new_on(9901, "2027-01-10"),
+                    new_on(9902, "2027-01-09"),
+                    new_on(9903, "2027-01-08"),
+                ],
+                vec![new_on(9904, "2027-01-07"), new_on(9905, "2027-01-06")],
+                vec![],
+            ],
+        ),
+        (
+            B,
+            [
+                vec![new_on(9902, "2027-01-09"), new_on(9906, "2027-01-05")],
+                vec![],
+                vec![],
+            ],
+        ),
+    ]);
+    world.other_albums_empty = true;
+    world.mount(&server).await;
+    let client = client_for(&server).await;
+    let seen: Arc<Mutex<Vec<(u32, u32)>>> = Arc::default();
+    let progress: Progress = {
+        let seen = Arc::clone(&seen);
+        Arc::new(move |done, total| seen.lock().unwrap().push((done, total)))
+    };
+    let updates = updates_of(
+        &client,
+        tracked_at(&[(A, None), (B, None)]),
+        Some(3),
+        Some(progress),
+    )
+    .await;
+    assert!(updates.failed.is_empty());
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.last(), Some(&(6, 6)), "the last report: {seen:?}");
+    assert!(seen.iter().all(|(d, t)| d <= t), "done <= total: {seen:?}");
+    assert!(
+        seen.windows(2)
+            .all(|w| w[0].0 <= w[1].0 && w[0].1 <= w[1].1),
+        "never backwards: {seen:?}"
+    );
+    assert!(
+        seen.iter().any(|(_, t)| *t > 0) && seen.len() >= 6,
+        "reported as it went: {seen:?}"
     );
 }
