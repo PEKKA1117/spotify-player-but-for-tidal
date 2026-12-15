@@ -3,7 +3,7 @@
 <a id="0034--tracking-ranges-one-date-per-artist-whole-catalogues-paced-updates"></a>
 # 0034 — 追蹤的時間範圍：每位藝人一個日期、整份作品、節流的更新
 
-- **狀態**：approved 2026-12-15（使用者照草稿接受）；draft 2026-12-15
+- **狀態**：implemented（2026-12-15）；approved 2026-12-15（使用者照草稿接受）；draft 2026-12-15
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#130](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/130)
 - **相依於**：0032（implemented：追蹤藝人的播放清單；本規格取代「背景」中列出的部分）、0005（implemented：socket 的訊息）、0006（implemented：音樂庫請求與它們的失敗）、0008（implemented：`app.toml`）、0012（implemented：篩選）、0019（implemented：問題）、0020（implemented：選取）。0033（#126，CLI，approved，尚未實作）在本規格實作後改為依本規格修訂（決策 12）
@@ -184,7 +184,7 @@ artist: 9320271 never Nico Collins
 
 仍是假設：
 
-- A6：Tidal 對播放器所用 API 的速率限制未知，它的 `429` 是否帶有 `Retry-After` 也未知。每秒 4 個請求、最多 4 個同時進行，是低於其他客戶端回報的限制的猜測。在手動試用時檢查（大型藝人的整份作品）；若出現 `429` 就收緊
+- A6：Tidal 對播放器所用 API 的速率限制未知，它的 `429` 是否帶有 `Retry-After` 也未知。每秒 4 個請求、最多 4 個同時進行，是低於其他客戶端回報的限制的猜測。在手動試用時檢查（大型藝人的整份作品）；若出現 `429` 就收緊。**2026-12-15 已檢查**（手動試用，正式的節流設定，以 debug 記錄每個 `429`）：兩位藝人從 `never` 開始（LiSA、Excel ⭑.ᐟ），208 個發行在 94 秒內讀完；之後只對 LiSA 從頭更新，59 秒：沒有出現 `429`，所以它是否帶 `Retry-After` 仍然未知；節流維持不變
 - 0032 的 A1（第一頁之後的順序）在 2026-12-09 成立；無下限的讀取現在每一頁都依賴它，而不只是前幾頁
 
 <a id="decisions"></a>

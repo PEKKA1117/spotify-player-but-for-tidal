@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0034-tracking-ranges.md)
 
-- **Status**: approved 2026-12-15 (the user accepted the draft as written); draft 2026-12-15
+- **Status**: implemented (2026-12-15); approved 2026-12-15 (the user accepted the draft as written); draft 2026-12-15
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#130](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/130)
 - **Depends on**: 0032 (implemented: artist-tracking playlists; this spec replaces the parts listed under "Context"), 0005 (implemented: the socket's messages), 0006 (implemented: the library requests and their failures), 0008 (implemented: `app.toml`), 0012 (implemented: the filter), 0019 (implemented: questions), 0020 (implemented: the selection). 0033 (#126, the CLI, approved, not implemented) is revised to this spec after it lands (decision 12)
@@ -167,7 +167,7 @@ Verified (0032 "Facts", 2026-12-08): the three lists are newest first by `releas
 
 Still assumed:
 
-- A6: Tidal's rate limit for the API the player uses is unknown, as is whether its `429` carries `Retry-After`. 4 requests a second with at most 4 in flight is a guess below the limits other clients report. Checked at the hands-on run (a whole catalogue of a large artist); tightened if `429`s come
+- A6: Tidal's rate limit for the API the player uses is unknown, as is whether its `429` carries `Retry-After`. 4 requests a second with at most 4 in flight is a guess below the limits other clients report. Checked at the hands-on run (a whole catalogue of a large artist); tightened if `429`s come. **Checked 2026-12-15** (hands-on run, the production pacer, debug log of every `429`): two artists from `never` (LiSA, Excel ⭑.ᐟ), 208 releases in 94 s, then LiSA alone from the start in 59 s: no `429` came, so whether one carries `Retry-After` is still unknown; the pacing stays as it is
 - 0032's A1 (order past the first page) held on 2026-12-09; an unbounded read now depends on it for every page, not only the first few
 
 ## Decisions
