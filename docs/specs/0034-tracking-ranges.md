@@ -199,4 +199,9 @@ Answered by the user on 2026-12-15, while designing #130:
 ## Implementation notes
 
 - The *New tracks* page's header (`Header::NewTracks`) carries the IDs of the artists the update read (asked, not failed); `ConfirmUpdate`'s rewrite passes them to `Tracking::advanced`, so artists added or not asked keep their since.
-- Until S2 the library client still takes `first_months: u32` and gives every `never` artist `fetched - first_months`, so `Updates.range_start` is always `Some` there.
+- The library client takes `cap: Option<u32>` (`LibraryClient::request`, and `request_with_progress` with the progress callback); the player's `LibrarySettings::first_months` is `None` unless `tracking_first_months` is set.
+- A range's first day counts: an artist at `2026-12-31` reads a release of that day, as 0032's baseline did (`is_new`'s `>=`).
+- The pacer sees a `429` as the response itself, its headers with it, and reads `Retry-After` there (whole seconds; anything else is no `Retry-After`). `Retry-After: 0` sends the request again at once. After the 4th refusal the `429` becomes the request's error as before (`Tidal answered 429: try again in a moment`). A request's place among the 4 in flight is freed while it waits out a `429`; the wait holds back every start.
+- Progress: `total` counts a new release the first time any artist or list finds it, `done` a release once its last page of tracks is read; a release that fails is never done. The player sends a report when at least 1 s has passed since the last one it sent; a sooner one is held (a later one replaces it) and goes out with the next report allowed or just before the answer. With no timer in the player, a held report can wait while the update itself waits (a `429`).
+- An update runs beside its client's queue: the runtime keeps it by client and request ID, not in the queue; a client that leaves drops its updates as it drops its queue.
+- The player's socket hub gains `progress_library` (`ipc/server.rs`) to send `LibraryProgress` to one client, as `reply_library` sends an answer.

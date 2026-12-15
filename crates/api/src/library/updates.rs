@@ -22,10 +22,15 @@
 //! - **A failed artist's tracks** are not offered under another artist's
 //!   release: only the artists that were read are the tracked artists
 //!   `candidates` looks for.
+//! - **Progress** (spec 0034 AC7): `total` grows by one the first time a
+//!   new release is found, whichever artist or list finds it; `done` grows
+//!   when the last page of a release's tracks is read. A release that fails
+//!   is never done, so the last report of a partial update can have
+//!   `done < total`.
 //!
 //! [`Authenticator`]: crate::auth::Authenticator
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
 
@@ -36,7 +41,9 @@ use tokio::sync::{OnceCell, Semaphore};
 use tokio::task::JoinSet;
 
 use super::Subject;
-use super::{AlbumDto, LARGEST, LARGEST_ITEMS, LibraryClient, LibraryError, RawPage, Result};
+use super::{
+    AlbumDto, LARGEST, LARGEST_ITEMS, LibraryClient, LibraryError, Progress, RawPage, Result,
+};
 
 /// The page of an artist's list (Tidal's credits caps at 50 too).
 const LIST_PAGE: u32 = 50;
@@ -44,21 +51,68 @@ const LIST_PAGE: u32 = 50;
 const ARTISTS_AT_ONCE: usize = 4;
 
 /// An album's tracks, asked once for the whole update.
-type Cache = Arc<Mutex<HashMap<u64, Arc<OnceCell<Result<Arc<Vec<Track>>>>>>>>;
+type AlbumTracks = Arc<OnceCell<Result<Arc<Vec<Track>>>>>;
+
+/// What the artists of one update share: each album's tracks, asked once,
+/// and the count of releases found and read (spec 0034 AC7).
+#[derive(Default)]
+struct Shared {
+    albums: Mutex<HashMap<u64, AlbumTracks>>,
+    tally: Mutex<Tally>,
+    progress: Option<Progress>,
+}
+
+#[derive(Default)]
+struct Tally {
+    found: HashSet<u64>,
+    done: u32,
+}
+
+type Cache = Arc<Shared>;
+
+impl Shared {
+    /// A release is new for some artist; counted once however many find it.
+    fn found(&self, release: u64) {
+        let mut tally = self.tally.lock().unwrap_or_else(|e| e.into_inner());
+        if tally.found.insert(release) {
+            self.report(&tally);
+        }
+    }
+
+    /// A release's tracks were read.
+    fn read(&self) {
+        let mut tally = self.tally.lock().unwrap_or_else(|e| e.into_inner());
+        tally.done += 1;
+        self.report(&tally);
+    }
+
+    /// Under the tally's lock, so the reports come in order.
+    fn report(&self, tally: &Tally) {
+        if let Some(progress) = &self.progress {
+            progress(
+                tally.done,
+                u32::try_from(tally.found.len()).unwrap_or(u32::MAX),
+            );
+        }
+    }
+}
 
 /// A new release: its ID and its `releaseDate`.
 type Found = (u64, Date);
 
 impl LibraryClient {
     /// What the tracked `artists`' new releases offer the playlist `uuid`,
-    /// each over its own range: since its date (or, for `never`,
-    /// `first_months` before today).
+    /// each over its own range: since its date; for `never`, `cap` months
+    /// before today, or with no cap the whole catalogue. Every request goes
+    /// through one pacer, and `progress` hears `(done, total)` releases as
+    /// they are found and read.
     pub(super) async fn artist_updates(
         &self,
         uuid: &str,
         artists: &[Tracked],
         hidden_words: &[String],
-        first_months: u32,
+        cap: Option<u32>,
+        progress: Option<Progress>,
     ) -> Result<Updates> {
         let fetched = Date::from_unix_secs(
             self.auth
@@ -68,7 +122,7 @@ impl LibraryClient {
         );
         let starts: Vec<Option<Date>> = artists
             .iter()
-            .map(|t| range_start(t.since, Some(first_months), fetched))
+            .map(|t| range_start(t.since, cap, fetched))
             .collect();
         // The earliest first day, `None` when one range has no lower bound.
         let earliest = starts
@@ -77,11 +131,17 @@ impl LibraryClient {
             .collect::<Option<Vec<Date>>>()
             .and_then(|days| days.into_iter().min());
 
-        let cache = Cache::default();
+        let cache = Cache::new(Shared {
+            progress,
+            ..Shared::default()
+        });
+        // One pacer for the whole update: its lists, its releases' tracks
+        // and the playlist.
+        let paced = self.paced();
         let gate = Arc::new(Semaphore::new(ARTISTS_AT_ONCE));
         let mut tasks = JoinSet::new();
         for (index, artist) in artists.iter().enumerate() {
-            let client = self.clone();
+            let client = paced.clone();
             let cache = Arc::clone(&cache);
             let gate = Arc::clone(&gate);
             let id = artist.artist.id;
@@ -99,7 +159,7 @@ impl LibraryClient {
             }
             Ok::<_, LibraryError>(done)
         };
-        let (playlist, outcomes) = tokio::join!(self.playlist_whole(uuid), outcomes);
+        let (playlist, outcomes) = tokio::join!(paced.playlist_whole(uuid), outcomes);
         let playlist = playlist?;
         let mut outcomes = outcomes?;
         outcomes.sort_by_key(|(index, _)| *index);
@@ -148,7 +208,7 @@ impl LibraryClient {
         fetched: Date,
         cache: &Cache,
     ) -> Result<Vec<(u64, Release)>> {
-        let list = |filter| self.new_releases(artist, filter, range_start, fetched);
+        let list = |filter| self.new_releases(artist, filter, range_start, fetched, cache);
         let (plain, eps, compilations) = tokio::try_join!(
             list(None),
             list(Some("EPSANDSINGLES")),
@@ -183,6 +243,7 @@ impl LibraryClient {
         filter: Option<&str>,
         range_start: Option<Date>,
         fetched: Date,
+        shared: &Shared,
     ) -> Result<Vec<Found>> {
         let path = format!("artists/{artist}/albums");
         let extra: Vec<(&str, &str)> = filter.map(|f| ("filter", f)).into_iter().collect();
@@ -216,6 +277,7 @@ impl LibraryClient {
                 ) && let Some(released) = released
                 {
                     found.push((album.id, released));
+                    shared.found(album.id);
                 }
             }
             offset += LIST_PAGE;
@@ -228,8 +290,8 @@ impl LibraryClient {
     /// An album's tracks, asked once whoever wants them.
     async fn album_once(&self, cache: &Cache, album: u64) -> Result<Arc<Vec<Track>>> {
         let cell = {
-            let mut cache = cache.lock().unwrap_or_else(|e| e.into_inner());
-            Arc::clone(cache.entry(album).or_default())
+            let mut albums = cache.albums.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(albums.entry(album).or_default())
         };
         cell.get_or_init(|| async {
             let mut tracks = Vec::new();
@@ -240,6 +302,7 @@ impl LibraryClient {
                 tracks.extend(page.items);
                 offset += LARGEST;
                 if len == 0 || offset >= page.total {
+                    cache.read();
                     return Ok(Arc::new(tracks));
                 }
             }

@@ -27,7 +27,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tidal_player_api::auth::BoxFuture;
-use tidal_player_api::library::LibraryClient;
+use tidal_player_api::library::{LibraryClient, Progress};
 use tidal_player_api::metadata::{MetadataClient, MetadataError};
 use tidal_player_audio::{self as audio, OutputInfo, SourceFormat, TrackSource};
 use tidal_player_core::hook::{HookTracker, Transition};
@@ -157,7 +157,8 @@ pub trait Library: Send + Sync {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
-        first_months: u32,
+        first_months: Option<u32>,
+        progress: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>>;
 }
 
@@ -171,14 +172,12 @@ impl Library for NoLibrary {
         _: LibraryRequest,
         _: u32,
         _: Vec<String>,
-        _: u32,
+        _: Option<u32>,
+        _: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async { Err("library not available".to_owned()) })
     }
 }
-
-/// `tracking_first_months` when nothing sets it (spec 0032 AC13).
-pub const DEFAULT_FIRST_MONTHS: u32 = 3;
 
 /// What the player passes to every [`Library::request`] (spec 0006 "Lists
 /// load as you scroll", "The artist's *All tracks*").
@@ -189,9 +188,10 @@ pub struct LibrarySettings {
     /// scroll").
     pub search_page_size: u32,
     pub hidden_words: Vec<String>,
-    /// How far back an artist update with no baseline looks, in months
-    /// (`tracking_first_months`, spec 0032), 1 to 120.
-    pub first_months: u32,
+    /// How far back an artist update looks for an artist with no date, in
+    /// months (`tracking_first_months`, spec 0034 "Setting"), 1 to 120;
+    /// `None`: the whole catalogue.
+    pub first_months: Option<u32>,
 }
 
 impl Default for LibrarySettings {
@@ -203,7 +203,7 @@ impl Default for LibrarySettings {
                 .iter()
                 .map(|w| (*w).to_owned())
                 .collect(),
-            first_months: DEFAULT_FIRST_MONTHS,
+            first_months: None,
         }
     }
 }
@@ -226,10 +226,11 @@ impl Library for LibraryClient {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
-        first_months: u32,
+        first_months: Option<u32>,
+        progress: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         Box::pin(async move {
-            LibraryClient::request(self, request, page_size, &hidden_words, first_months)
+            self.request_with_progress(request, page_size, &hidden_words, first_months, progress)
                 .await
                 .map_err(|e| e.to_string())
         })
@@ -282,12 +283,13 @@ impl Library for LyricsCache {
         request: LibraryRequest,
         page_size: u32,
         hidden_words: Vec<String>,
-        first_months: u32,
+        first_months: Option<u32>,
+        progress: Option<Progress>,
     ) -> BoxFuture<'_, Result<LibraryResponse, String>> {
         let LibraryRequest::Page(PageRequest::Lyrics(track)) = request else {
             return self
                 .inner
-                .request(request, page_size, hidden_words, first_months);
+                .request(request, page_size, hidden_words, first_months, progress);
         };
         Box::pin(async move {
             if let Some(lyrics) = self.hit(track) {
@@ -295,7 +297,7 @@ impl Library for LyricsCache {
             }
             let response = self
                 .inner
-                .request(request, page_size, hidden_words, first_months)
+                .request(request, page_size, hidden_words, first_months, None)
                 .await;
             if let Ok(LibraryResponse::Page(PageData::Lyrics { lyrics, .. })) = &response {
                 self.keep(track, lyrics.clone());
@@ -461,6 +463,15 @@ pub enum RuntimeInput {
         /// Boxed: a page is large, and most inputs are small.
         result: Box<Result<LibraryResponse, String>>,
     },
+    /// A running update's report: `done` of `total` releases, as of `at`
+    /// (spec 0034 AC7).
+    LibraryProgress {
+        client: ClientId,
+        id: u64,
+        done: u32,
+        total: u32,
+        at: Instant,
+    },
     /// The hook's failure to say (spec 0025 "Failures").
     HookFailed(String),
 }
@@ -543,6 +554,9 @@ pub struct PlayerRuntime<E, J> {
     /// The library request each client has out, for the name of a failed
     /// one.
     running: HashMap<ClientId, LibraryRequest>,
+    /// The artist updates out, by client and request ID: they do not wait
+    /// in the client's queue (spec 0034 AC7).
+    updates: HashMap<(ClientId, u64), RunningUpdate>,
 }
 
 /// The hook and what it remembers between inputs.
@@ -595,6 +609,23 @@ struct LibraryQueue {
     /// A request of this client is out.
     busy: bool,
     waiting: VecDeque<(u64, LibraryRequest)>,
+}
+
+/// The least time between two progress reports to a client (spec 0034
+/// AC7).
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
+
+/// An artist update running beside its client's queue (spec 0034 "Pacing
+/// and `429`").
+#[derive(Debug)]
+struct RunningUpdate {
+    /// For the name of a failed one.
+    request: LibraryRequest,
+    /// When the last report was sent to the client.
+    sent: Option<Instant>,
+    /// A report held back by the once-a-second limit: sent with the next
+    /// one allowed, or before the answer.
+    held: Option<(u32, u32)>,
 }
 
 impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
@@ -723,6 +754,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             logs: None,
             plog: PlayerLog::new(DEFAULT_QUALITY, state_now),
             running: HashMap::new(),
+            updates: HashMap::new(),
         }
     }
 
@@ -890,6 +922,16 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 self.library_done(client, id, *result);
                 Handled::default()
             }
+            RuntimeInput::LibraryProgress {
+                client,
+                id,
+                done,
+                total,
+                at,
+            } => {
+                self.library_progress(client, id, (done, total), at);
+                Handled::default()
+            }
             RuntimeInput::Login { required } => {
                 let events: Vec<Event> =
                     self.hub.set_login_required(required).into_iter().collect();
@@ -966,6 +1008,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             RuntimeInput::Client(_)
             | RuntimeInput::Expanded { .. }
             | RuntimeInput::LibraryDone { .. }
+            | RuntimeInput::LibraryProgress { .. }
             | RuntimeInput::Login { .. } => {
                 return handled;
             }
@@ -1223,9 +1266,10 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 }
                 self.hub.detach(client);
                 self.running.remove(&client);
-                // Its waiting requests never run; the one out is answered
+                // Its waiting requests never run; the ones out are answered
                 // to nobody.
                 self.library.remove(&client);
+                self.updates.retain(|(owner, _), _| *owner != client);
             }
             ClientInput::Subscribe(client) => {
                 let snapshot = self.snapshot();
@@ -1236,7 +1280,22 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
                 id,
                 request,
             } => {
-                if self.hub.contains(client) {
+                if !self.hub.contains(client) {
+                    return Handled::default();
+                }
+                if matches!(request, LibraryRequest::ArtistUpdates { .. }) {
+                    // Beside the queue: it neither waits in it nor holds it
+                    // up (spec 0034 "Pacing and `429`").
+                    self.updates.insert(
+                        (client, id),
+                        RunningUpdate {
+                            request: request.clone(),
+                            sent: None,
+                            held: None,
+                        },
+                    );
+                    self.jobs.library(client, id, request);
+                } else {
                     let queue = self.library.entry(client).or_default();
                     queue.waiting.push_back((id, request));
                     self.library_next(client);
@@ -1305,7 +1364,21 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
     }
 
     /// A library request finished: the reply to its client, then its next.
+    /// An update's last held report goes before its answer.
     fn library_done(&mut self, client: ClientId, id: u64, result: Result<LibraryResponse, String>) {
+        if let Some(update) = self.updates.remove(&(client, id)) {
+            if let Err(reason) = &result {
+                events::request_failed(
+                    &events::request_name(&format!("{:?}", update.request)),
+                    reason,
+                );
+            }
+            if let Some((done, total)) = update.held {
+                self.hub.progress_library(client, id, done, total);
+            }
+            self.hub.reply_library(client, id, result);
+            return;
+        }
         let request = self.running.remove(&client);
         if let (Err(reason), Some(request)) = (&result, request) {
             events::request_failed(&events::request_name(&format!("{request:?}")), reason);
@@ -1315,6 +1388,26 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             queue.busy = false;
         }
         self.library_next(client);
+    }
+
+    /// A running update's report (spec 0034 AC7): to its client at most
+    /// once a second; one that comes sooner is held, and replaced by the
+    /// next.
+    fn library_progress(&mut self, client: ClientId, id: u64, report: (u32, u32), at: Instant) {
+        let Some(update) = self.updates.get_mut(&(client, id)) else {
+            return;
+        };
+        let due = update
+            .sent
+            .is_none_or(|sent| at.saturating_duration_since(sent) >= PROGRESS_EVERY);
+        if !due {
+            update.held = Some(report);
+            return;
+        }
+        update.sent = Some(at);
+        update.held = None;
+        let (done, total) = report;
+        self.hub.progress_library(client, id, done, total);
     }
 
     /// Starts expanding an `Open`'s items; it is applied in turn.
@@ -1560,6 +1653,26 @@ impl TokioJobs {
     }
 }
 
+/// What a library job tells the runtime about its progress (spec 0034
+/// AC7): each report is an input of the runtime, stamped with the time it
+/// was made, for the runtime to pace.
+pub(crate) fn progress_to(
+    results: &Sender<RuntimeInput>,
+    client: ClientId,
+    id: u64,
+) -> Option<Progress> {
+    let results = results.clone();
+    Some(Arc::new(move |done, total| {
+        let _ = results.send(RuntimeInput::LibraryProgress {
+            client,
+            id,
+            done,
+            total,
+            at: Instant::now(),
+        });
+    }))
+}
+
 impl Jobs for TokioJobs {
     fn library(&mut self, client: ClientId, id: u64, request: LibraryRequest) {
         let library = Arc::clone(&self.library);
@@ -1567,9 +1680,10 @@ impl Jobs for TokioJobs {
         let hidden_words = self.library_settings.hidden_words.clone();
         let first_months = self.library_settings.first_months;
         let results = self.results.clone();
+        let progress = progress_to(&self.results, client, id);
         self.runtime.spawn(async move {
             let result = library
-                .request(request, page_size, hidden_words, first_months)
+                .request(request, page_size, hidden_words, first_months, progress)
                 .await;
             let _ = results.send(RuntimeInput::LibraryDone {
                 client,

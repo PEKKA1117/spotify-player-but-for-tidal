@@ -1898,3 +1898,34 @@ fn ac12_marks_and_description() {
     let (_, request) = only(&press(&mut state, &[Key::Enter]));
     assert_eq!(description_sent(&request), "Words!");
 }
+
+/// 0034 AC7: the progress of the update with that ID is shown in the
+/// message row; another ID, and one that has been answered, change nothing.
+#[test]
+fn ac7_progress_message() {
+    let mut state = on_library();
+    let id = start_update(&mut state);
+    let progress = |state: &mut State, id: u64, done: u32, total: u32| {
+        update(state, Action::LibraryProgress { id, done, total })
+    };
+    assert_eq!(progress(&mut state, id, 3, 12), vec![]);
+    assert_eq!(
+        message(&state),
+        Some("Looking for new tracks for Weekly… 3/12 releases")
+    );
+    // The next report replaces it.
+    progress(&mut state, id, 12, 12);
+    assert_eq!(
+        message(&state),
+        Some("Looking for new tracks for Weekly… 12/12 releases")
+    );
+    // Another request's progress is ignored.
+    state.message = Some("Something else".into());
+    progress(&mut state, id + 100, 1, 2);
+    assert_eq!(message(&state), Some("Something else"));
+    // So is a late one, after the answer.
+    reply(&mut state, id, Ok(updates(vec![], vec![])));
+    let answered = state.message.clone();
+    progress(&mut state, id, 5, 12);
+    assert_eq!(state.message, answered);
+}

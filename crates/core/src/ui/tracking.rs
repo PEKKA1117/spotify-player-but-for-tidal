@@ -1253,5 +1253,13 @@ pub(super) fn disconnected(state: &mut State, message: &str) {
 }
 
 /// Progress of the library request `id` (spec 0034 AC7): `done` of `total`
-/// releases read. Slice S2 fills this in.
-pub(crate) fn library_progress(_state: &mut State, _id: u64, _done: u32, _total: u32) {}
+/// releases read; a request that is not an update on its way changes
+/// nothing.
+pub(crate) fn library_progress(state: &mut State, id: u64, done: u32, total: u32) {
+    if let Some(update) = state.tracking.updates.iter().find(|u| u.id == id) {
+        state.message = Some(format!(
+            "Looking for new tracks for {}… {done}/{total} releases",
+            update.title
+        ));
+    }
+}
