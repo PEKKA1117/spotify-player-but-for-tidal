@@ -236,7 +236,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 規格沒有說明之處所做的選擇：
 
 - **引數**：`--remove` 自己帶藝人（`--remove ARTIST…`），與加入用的位置引數 `ARTIST…` 分開，所以 `track PLAYLIST 1 --remove 2` 會被拒絕（`Give the artists to remove after --remove, not before it`）；`PLAYLIST` 要放在 `--remove` 之前，否則會被它當成藝人。規格沒有寫明文字的使用錯誤如下：`--stop takes no artists`、`--remove and --stop cannot be used together`、`--remove needs at least one artist`、`--json only shows the state: it cannot be used with a change`、`--yes only goes with --stop`、`--json only goes with --list`
-- **限制**盡早檢查：藝人數量與使用者文字加上提示行（即不含藝人的 `render`，對照 4000 個字元）在讀取任何頁面之前檢查，完整的描述則在知道名稱之後檢查
+- **限制**盡早檢查：藝人數量與使用者文字加上提示行（即不含藝人的 `render`，對照 4000 個字元）在 `new --track` 讀取任何頁面之前檢查（加入藝人到播放清單時則先讀取頁面），完整的描述則在知道名稱之後檢查
 - **同一種結果的幾則訊息**：沒有新曲目且有藝人失敗時，每種模式都說 `No new tracks for <title> <range>; could not load <names>`（結束碼 1），`--list` 先印出它（空的）輸出。`--list` 有候選曲目又有失敗的藝人時，以 `Could not load <names>` 結尾（沒有「dates kept」：它不寫入任何東西）。數量寫成 `1 track`／`2 tracks` 與 `1 new track`／`2 new tracks`
 - **移動日期**時，除了 `EditPlaylist` 失敗之外，第二次讀取標頭失敗，或重寫後的區塊會超過 4000 個字元（日期比 `never` 長），也都回報「未儲存」（結束碼 1，用 `--all` 或 `--skip` 的訊息）。`--all` 的 `Added <N> tracks to <title>` 要等日期儲存後才寫到 stdout
 - **進度**：`\r<text>\x1b[K` 就地改寫該行，`\r\x1b[K` 清除它，錯誤之前也會清除；別的 `id` 的回報會被略過，等待時的其他訊息也一樣
