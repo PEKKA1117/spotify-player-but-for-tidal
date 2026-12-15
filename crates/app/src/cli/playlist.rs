@@ -18,6 +18,9 @@ use tidal_player_core::{Item, TrackId};
 use crate::cli::oneshot::{NO_ANSWER, REPLY_TIMEOUT};
 use crate::client::{Link, find};
 
+mod tracking;
+pub use tracking::{TrackChange, UPDATE_IDLE, UpdateMode};
+
 /// The largest page of the playlists list and of a playlist's tracks.
 const PLAYLISTS_PAGE: u32 = 50;
 const TRACKS_PAGE: u32 = 100;
@@ -45,6 +48,9 @@ pub enum PlaylistCommand {
         /// Make it public.
         #[arg(long)]
         public: bool,
+        /// Track this artist (an ID or a link); repeat it for more.
+        #[arg(long = "track", value_name = "ARTIST")]
+        track: Vec<String>,
     },
     /// Change one of your playlists: what is given, nothing else.
     Edit {
@@ -76,6 +82,47 @@ pub enum PlaylistCommand {
         #[arg(long)]
         name: Option<String>,
     },
+    /// Show or change the artists one of your playlists tracks.
+    Track {
+        /// A UUID or a playlist link.
+        playlist: String,
+        /// Artists to track too (an ID or a link).
+        artists: Vec<String>,
+        /// Stop tracking these artists.
+        #[arg(long, num_args = 0.., value_name = "ARTIST")]
+        remove: Option<Vec<String>>,
+        /// Stop tracking artists.
+        #[arg(long)]
+        stop: bool,
+        /// Do not ask before --stop.
+        #[arg(long)]
+        yes: bool,
+        /// The state as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Look for the new tracks of the artists a playlist tracks.
+    Update {
+        /// A UUID or a playlist link.
+        playlist: String,
+        /// Only these artists (an ID or a link); none: all of them.
+        artists: Vec<String>,
+        /// Add the new tracks and move the update dates.
+        #[arg(long)]
+        all: bool,
+        /// Add nothing and move the update dates.
+        #[arg(long)]
+        skip: bool,
+        /// List the new tracks; write nothing.
+        #[arg(long)]
+        list: bool,
+        /// The list as JSON (with --list).
+        #[arg(long)]
+        json: bool,
+        /// Read the whole catalogue of each artist, once.
+        #[arg(long)]
+        from_start: bool,
+    },
     /// Add a playlist's tracks to one of yours.
     Import {
         /// A UUID or a playlist link.
@@ -99,6 +146,26 @@ pub enum UsageError {
     NothingToChange,
     #[error("FROM and TO are the same playlist")]
     SamePlaylist,
+    #[error("Not an artist: {0}")]
+    NotAnArtist(String),
+    #[error("Give the artists to remove after --remove, not before it")]
+    ArtistsWithRemove,
+    #[error("--stop takes no artists")]
+    ArtistsWithStop,
+    #[error("--remove and --stop cannot be used together")]
+    RemoveWithStop,
+    #[error("--remove needs at least one artist")]
+    RemoveNoArtist,
+    #[error("--json only shows the state: it cannot be used with a change")]
+    JsonWithChange,
+    #[error("--yes only goes with --stop")]
+    YesWithoutStop,
+    #[error("Give --all to add the new tracks, --skip to skip them or --list to list them")]
+    UpdateMode,
+    #[error("--json only goes with --list")]
+    JsonNeedsList,
+    #[error("Not supported yet")]
+    Unsupported,
 }
 
 /// What a command does, its arguments checked.
@@ -111,6 +178,8 @@ pub enum Plan {
         title: String,
         description: String,
         public: bool,
+        /// The artists to track, each once, in the order given.
+        track: Vec<u64>,
     },
     Edit {
         uuid: String,
@@ -130,6 +199,17 @@ pub enum Plan {
         from: String,
         to: String,
         duplicates: bool,
+    },
+    Track {
+        uuid: String,
+        change: TrackChange,
+    },
+    Update {
+        uuid: String,
+        /// The artists to read; none: every tracked one.
+        artists: Vec<u64>,
+        mode: UpdateMode,
+        from_start: bool,
     },
 }
 
@@ -172,11 +252,14 @@ pub fn plan(command: &PlaylistCommand) -> Result<Plan, UsageError> {
             name,
             description,
             public,
+            track: _,
         } => Plan::New {
             title: title(name)?,
             description: description.as_deref().unwrap_or_default().trim().to_owned(),
             public: *public,
+            track: Vec::new(),
         },
+        C::Track { .. } | C::Update { .. } => return Err(UsageError::Unsupported),
         C::Edit {
             playlist,
             name,
@@ -495,23 +578,34 @@ fn import<L: Link>(
     Ok(())
 }
 
+/// How long the player is waited for.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    /// For every answer but an update's.
+    pub reply: Duration,
+    /// For an update's: given up after this long without a word.
+    pub idle: Duration,
+}
+
 /// Runs `plan` over `link`; `terminal` answers `delete`'s question (`None`:
 /// no terminal). The exit code.
 pub fn execute<L: Link>(
     link: &mut L,
     plan: &Plan,
-    timeout: Duration,
+    timing: Timing,
     out: &mut dyn Write,
     err: &mut dyn Write,
     terminal: Option<&mut dyn BufRead>,
+    progress: bool,
 ) -> u8 {
+    let _ = progress;
     if matches!(plan, Plan::Delete { yes: false, .. }) && terminal.is_none() {
         let _ = writeln!(err, "{NEEDS_YES}");
         return 2;
     }
     let mut session = Session {
         link,
-        timeout,
+        timeout: timing.reply,
         next_id: 0,
     };
     let done = match plan {
@@ -522,6 +616,7 @@ pub fn execute<L: Link>(
             title,
             description,
             public,
+            track: _,
         } => new(&mut session, out, title, description, *public),
         Plan::Edit {
             uuid,
@@ -543,6 +638,7 @@ pub fn execute<L: Link>(
             to,
             duplicates,
         } => import(&mut session, out, err, from, to, *duplicates),
+        Plan::Track { .. } | Plan::Update { .. } => Ok(()),
     };
     let _ = out.flush();
     match done {
@@ -580,10 +676,14 @@ pub fn run(command: &PlaylistCommand) -> ExitCode {
     let code = execute(
         &mut link,
         &plan,
-        REPLY_TIMEOUT,
+        Timing {
+            reply: REPLY_TIMEOUT,
+            idle: REPLY_TIMEOUT,
+        },
         &mut io::stdout(),
         &mut io::stderr(),
         terminal,
+        io::stderr().is_terminal(),
     );
     Link::close(&mut link);
     ExitCode::from(code)
