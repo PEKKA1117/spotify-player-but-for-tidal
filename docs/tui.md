@@ -598,7 +598,7 @@ A public playlist says `public` in the page's title, and a description shows on 
 
 ## Artist-tracking playlists
 
-One of your own playlists can **track artists**: *Update contents* then finds the tracks those artists released since the last update, and lets you pick which to add. Nothing is added on its own.
+One of your own playlists can **track artists**: *Update contents…* then finds the tracks those artists released since each artist's last update, or over their whole catalogue, and lets you pick which to add. Nothing is added on its own.
 
 ### Starting and changing
 
@@ -607,7 +607,7 @@ One of your own playlists can **track artists**: *Update contents* then finds th
 - **Track in playlist…** (actions popup of an artist's row or page) opens the playlist picker titled `Track <artist> in`: a playlist that does not track artists starts tracking this one, one that does gets it added (`Tracking <artist> in <title>`, or `<title> already tracks <artist>`). *New playlist…* creates a playlist named after the artist that tracks it
 - **Stop tracking** asks `Stop tracking artists in <title>? Its update date is forgotten. (y/n)` (not with `confirm_removals = false`, see [Confirming removals](#confirming-removals)); the playlist keeps its tracks and your description
 
-A playlist tracks at most 50 artists, and its whole description (yours and the block below) is at most 4000 characters: a change past either says so (`Too many artists to track in <title> (at most 50)`, `The description of <title> would be too long`) and sends nothing. Only your own playlists can track artists; a followed playlist and *Collected Tracks* cannot.
+An artist added by any of these starts at `never` (below); the artists already tracked keep their dates. A playlist tracks at most 50 artists, and its whole description (yours and the block below) is at most 4000 characters: a change past either says so (`Too many artists to track in <title> (at most 50)`, `The description of <title> would be too long`) and sends nothing. Only your own playlists can track artists; a followed playlist and *Collected Tracks* cannot.
 
 ### Where it is kept
 
@@ -617,23 +617,38 @@ The tracked artists live in the playlist's description on Tidal, so every device
 Songs I like from these artists.
 
 [tidal-player] New tracks by the artists below are added by tidal-player. Edit them there, not here.
-since: 2026-12-08
-artist: 5003258 TryHardNinja
-artist: 9320271 Nico Collins
+artist: 5003258 2026-12-08 TryHardNinja
+artist: 9320271 never Nico Collins
 ```
 
-`since:` is the day of the last update you confirmed (`never` before the first). The player shows your text only: in the library's Playlists window the playlist's row starts with `↻ `, and its page title ends with `tracking <names>` (`tracking 7 artists` past three). A block edited by hand so that it no longer reads (a bad date, a line it does not know) is not an error: the playlist simply no longer tracks artists, and its whole description shows as text.
+Each artist has its own date: the day of the last update confirmed or skipped for this artist, or `never` for one not updated yet. The player shows your text only: in the library's Playlists window the playlist's row starts with `↻ `, and its page title ends with `tracking <names>` (`tracking 7 artists` past three). A block edited by hand so that it no longer reads (a bad date, a line it does not know) is not an error: the playlist simply no longer tracks artists, and its whole description shows as text. That is also how a playlist tracked by an earlier release (its block has a `since:` line) shows: use *Track artists…* to track again; the artists start at `never`.
 
 ### Updating
 
-**Update contents** (on a playlist that tracks artists) says `Looking for new tracks for <title>…` and keeps working in the background; other keys still work. The player looks at each tracked artist's albums, EPs and singles, and the releases the artist *appears on*, released since `since:` (or, the first time, in the last [`tracking_first_months`](config.md#apptoml) months, 3 by default). It keeps the tracks the artist is credited on (main or featured), drops versions hidden by [`hide_versions`](config.md#apptoml), tracks the playlist already has (also as another release of the same recording) and repeats, and shows what is left, newest release first, on a **New tracks** page:
+An update of an artist reads:
 
-- titled `New tracks for <title> · <N> tracks · since <date>`, each row with its release date
+- **from its date**, the releases since that day
+- **from the start**, when its date is `never`: the artist's whole catalogue, every page of its albums, EPs and singles and of the releases it *appears on*. With [`tracking_first_months`](config.md#apptoml) set, only that many months back instead. The playlist's contents play no part: a track you already have is dropped from what is offered, but it does not shorten the range
+
+**Update contents…** (on a playlist that tracks artists) opens the **Update** popup, titled `Update <title>`: a first row *All artists*, then the tracked artists in the block's order, each with its date on the right (`since 2026-12-08`, `never`):
+
+- `space` checks or unchecks the artist under the cursor (not *All artists*), `/` filters, `Esc` closes without updating
+- `Enter` updates the checked artists; with none checked, the row under the cursor: that artist, or every artist on *All artists*
+- A playlist that tracks one artist opens no popup: the action updates that artist at once
+
+**Update contents from the start…** opens the same popup, titled `Update <title> from the start`, where every row says `from the start`: the chosen artists are read over their whole catalogue (or `tracking_first_months`) this once. The block is not changed until you confirm or skip the update.
+
+The update says `Looking for new tracks for <title>…`, then `Looking for new tracks for <title>… <done>/<total> releases` as the releases are found and read (`total` grows while the lists are read), and keeps working in the background; other keys still work, and pages you open meanwhile load as usual. A whole catalogue is hundreds of requests, so a first update of a large artist takes minutes: the player starts at most 4 requests at a time and 4 a second, and when Tidal answers that it is asked too often it waits (up to 30 seconds) and tries again; an artist that still fails is named below.
+
+It keeps the tracks the artist is credited on (main or featured), drops versions hidden by [`hide_versions`](config.md#apptoml), tracks the playlist already has (also as another release of the same recording) and repeats, and shows what is left, newest release first, on a **New tracks** page:
+
+- titled `New tracks for <title> · <N> tracks · since <date>`, or `· all releases` when an artist was read over its whole catalogue; with several artists, `<date>` is the earliest of their start days. Each row shows its release date
 - a list like any other: play, queue, the actions popup, [filter](#filtering-a-list), [sort](#sorting-a-list) and [select](#selecting-rows)
-- **`u`** (`ConfirmUpdate`) adds the selected tracks, in the order shown, to the playlist; with nothing selected it asks `Add all <N> tracks to <title>? (y/n)` for the rows shown. Then `since:` moves to the day the tracks were looked up, the message says `Added <N> tracks to <title>`, and the page closes. Tracks you did not pick are not offered again
+- **`u`** (`ConfirmUpdate`) adds the selected tracks, in the order shown, to the playlist, and then moves the dates. With nothing selected it asks `Add all <N> tracks to <title>, skip them all, or cancel? (a/s/n)` for the rows shown: `a` adds them, `s` adds nothing and only moves the dates (`Skipped <N> tracks for <title>`), `n` or `Esc` does nothing. The question is asked even with `confirm_removals = false`
+- **The dates** of the artists the update read move to the day the tracks were looked up (`Added <N> tracks to <title>`, and the page closes). An artist that could not be loaded, one that was not asked, and one added meanwhile keep theirs, so the next update reads them again. Tracks you did not pick are not offered again for the dates that moved
 - leaving the page adds nothing and moves nothing: the next update offers the same tracks again
 
-With nothing new it says `No new tracks for <title> since <date>` and opens no page. An artist that cannot be loaded is named (`Could not load <names>`) and the others are still offered.
+With nothing new it says `No new tracks for <title> since <date>` (or `in all releases`) and opens no page. An artist that cannot be loaded is named (`Could not load <names>`) and the others are still offered.
 
 ## Adding tracks
 

@@ -695,3 +695,64 @@ fn ac16_tracking_documented() {
         );
     }
 }
+
+/// 0034 AC13: the user docs describe tracking ranges: the per-artist block,
+/// the Update popup and *from the start*, the `a/s/n` question, progress,
+/// `tracking_first_months` as an optional cap; the zh-TW copies match, and
+/// 0032 points at 0034 where it is replaced.
+#[test]
+fn ac13_tracking_ranges_documented() {
+    for name in ["tui.md", "zh-TW/tui.md"] {
+        let tui = doc(name);
+        for needed in [
+            "Update contents…",
+            "Update contents from the start…",
+            "All artists",
+            "(a/s/n)",
+            "all releases",
+            "artist: 5003258 2026-12-08 TryHardNinja",
+            "artist: 9320271 never Nico Collins",
+            "Skipped <N> tracks for <title>",
+            "<done>/<total> releases",
+        ] {
+            assert!(tui.contains(needed), "docs/{name}: {needed}");
+        }
+        assert!(
+            !tui.contains("since: 2026-12-08"),
+            "docs/{name}: a `since:` line is 0032's block"
+        );
+        assert!(
+            !tui.contains("Add all <N> tracks to <title>? (y/n)"),
+            "docs/{name}: the 0032 question"
+        );
+    }
+    for name in ["config.md", "zh-TW/config.md"] {
+        let config = doc(name);
+        let row = rows(&config, "tracking_first_months");
+        assert_eq!(row.len(), 1, "docs/{name}: the tracking_first_months row");
+        assert!(
+            row[0].contains("1–120") && !row[0].contains("`3`"),
+            "docs/{name}: range, no default of 3: {}",
+            row[0]
+        );
+        assert!(
+            config.contains("TIDAL_PLAYER_TRACKING_FIRST_MONTHS"),
+            "docs/{name}: the variable"
+        );
+    }
+    for readme in ["../README.md", "../README.zh-TW.md"] {
+        assert!(
+            doc(readme).contains("Update contents…"),
+            "{readme}: the Update contents… action"
+        );
+    }
+    for spec in [
+        "specs/0032-artist-tracking.md",
+        "specs/zh-TW/0032-artist-tracking.md",
+    ] {
+        assert!(
+            doc(spec).contains("0034-tracking-ranges.md"),
+            "docs/{spec}: points to 0034"
+        );
+    }
+}
