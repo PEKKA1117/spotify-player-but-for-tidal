@@ -254,4 +254,43 @@ async fn ac6_retry_waits() {
             assert!(*start >= at, "{}: a request started in a wait", row.name);
         }
     }
+
+    // A wait holds every request of the update, not only the refused one:
+    // A is refused at 0 s with `Retry-After: 3`, B asks at 1 s and starts
+    // only when the wait is over.
+    let clock = Arc::new(FakeClock::default());
+    let config = PaceConfig {
+        spacing: Duration::ZERO,
+        ..PaceConfig::production()
+    };
+    let pacer = Arc::new(Pacer::new(config, clock.clone()));
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let task = |name: &'static str, delay: Duration, answers: Vec<(u16, Option<&'static str>)>| {
+        let (pacer, clock, starts) = (Arc::clone(&pacer), Arc::clone(&clock), Arc::clone(&starts));
+        let mut answers = answers.into_iter();
+        tokio::spawn(async move {
+            clock.sleep(delay).await;
+            pacer
+                .run(|| {
+                    starts.lock().unwrap().push((name, clock.now()));
+                    let (status, after) = answers.next().expect("no answers left");
+                    async move { response(status, after) }
+                })
+                .await
+        })
+    };
+    let tasks = vec![
+        task("A", Duration::ZERO, vec![(429, Some("3")), (200, None)]),
+        task("B", secs(1), vec![(200, None)]),
+    ];
+    for got in drive(&clock, tasks).await {
+        assert_eq!(got.unwrap().status().as_u16(), 200, "two requests: status");
+    }
+    let mut starts = starts.lock().unwrap().clone();
+    starts.sort();
+    assert_eq!(
+        starts,
+        [("A", secs(0)), ("A", secs(3)), ("B", secs(3))],
+        "two requests: B starts in A's wait"
+    );
 }
