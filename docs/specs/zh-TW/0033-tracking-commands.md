@@ -93,14 +93,14 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - **候選曲目**：依回答的順序加入，每個 `AddToPlaylist` 100 首（0023 的批次，設定 `allow_duplicates`：候選曲目已經依 ID 與 ISRC 排除了播放清單中的曲目）
 - **日期**：然後再讀取一次標頭，並以一次 `EditPlaylist` 依當時持有的描述改寫區塊，做法同 `Tracking::advanced(read, fetched)`：每位被**讀取**（選定且沒有失敗）的藝人的 since 變成回答的**取得**日期；沒有被選定的藝人、失敗的藝人，以及期間新加入的藝人保留它們原本的；期間被移除的藝人維持被移除（0034「The New tracks page's confirm」）
 - **訊息**：stdout 印出 `Added <N> tracks to <title>`
-- **沒有**：不加入任何東西，但日期照樣移動（決策 12）：stderr 印出 `No new tracks for <title> <range>`，結束碼 0
+- **沒有**：不寫入任何東西，也不移動任何日期，與 TUI 相同（決策 12）：stderr 印出 `No new tracks for <title> <range>`，結束碼 0
 - **區塊在第二次讀取時消失或損壞**：曲目保留，不送出 `EditPlaylist`：stderr 印出 `Added <N> tracks to <title>; it no longer tracks artists`，結束碼 0
 - **加入失敗**：0023 的 `Added N of M tracks to <title>: <reason>`，不送出 `EditPlaylist`，結束碼 1。下一次更新會再次提供剩下的（已加入的現在已在播放清單中）
 - **`EditPlaylist` 失敗**：`Added <N> tracks to <title>, but its update date was not saved`，結束碼 1
 
-**`--skip`** 不加入任何東西，並像 `--all` 一樣移動日期（0034 的 `s`）：沒有 `AddToPlaylist`，再讀取一次標頭並一次 `EditPlaylist`。stdout 印出 `Skipped <N> tracks for <title>`（`N` 是候選曲目數）；沒有候選曲目時在 stderr 印出 `No new tracks for <title> <range>`；屆時區塊已消失或損壞：stderr 印出 `Skipped <N> tracks for <title>; it no longer tracks artists`，結束碼 0；`EditPlaylist` 失敗：`The update date of <title> was not saved`，結束碼 1。
+**`--skip`** 不加入任何東西，並像 `--all` 一樣移動日期（0034 的 `s`）：沒有 `AddToPlaylist`，再讀取一次標頭並一次 `EditPlaylist`。stdout 印出 `Skipped <N> tracks for <title>`（`N` 是候選曲目數）；沒有候選曲目時不寫入任何東西，並在 stderr 印出 `No new tracks for <title> <range>`（決策 12）；屆時區塊已消失或損壞：stderr 印出 `Skipped <N> tracks for <title>; it no longer tracks artists`，結束碼 0；`EditPlaylist` 失敗：`The update date of <title> was not saved`，結束碼 1。
 
-**失敗的藝人**（決策 3）：一位藝人失敗不會讓其他藝人中止。使用 `--all` 時，其他藝人的曲目會被加入；使用 `--all` 或 `--skip` 時，其他藝人的日期會移動，失敗的藝人保留它們的日期（0034 決策 10），所以下一次更新會再讀它們的日子。stderr 印出 `Could not load <names>; their update dates were kept`，結束碼 1，讓計時器顯示出來。沒有找到任何曲目而有些失敗時：`No new tracks for <title> <range>; could not load <names>`，其他藝人的日期照樣移動，結束碼 1。使用 `--list` 時印出候選曲目，同樣的名稱出現在 stderr，結束碼 1。所有選定的藝人都失敗，或播放清單載入失敗，則是播放器的錯誤，結束碼 1，不寫入任何東西。
+**失敗的藝人**（決策 3）：一位藝人失敗不會讓其他藝人中止。使用 `--all` 時，其他藝人的曲目會被加入；使用 `--all` 或 `--skip` 時，其他藝人的日期會移動，失敗的藝人保留它們的日期（0034 決策 10），所以下一次更新會再讀它們的日子。stderr 印出 `Could not load <names>; their update dates were kept`，結束碼 1，讓計時器顯示出來。沒有找到任何曲目而有些失敗時：`No new tracks for <title> <range>; could not load <names>`，不寫入任何東西，結束碼 1。使用 `--list` 時印出候選曲目，同樣的名稱出現在 stderr，結束碼 1。所有選定的藝人都失敗，或播放清單載入失敗，則是播放器的錯誤，結束碼 1，不寫入任何東西。
 
 <a id="0023s-commands-on-a-tracking-playlist"></a>
 ### 0023 的指令用在追蹤中的播放清單
@@ -118,9 +118,9 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - **AC4** — 加入（表格）：沒有追蹤的播放清單在使用者的文字之後得到區塊，每位藝人都是 `never`（損壞的區塊，包括 0032 的形式，被取代）；追蹤中的播放清單把新的藝人以 `never` 附加，並保留其他藝人的 since；已經追蹤的會被註記且不讀取它們的頁面；全部都已追蹤則什麼都不送出，結束碼 0；一次 `EditPlaylist` 且只有 `description`；超過上限就什麼都不送出
 - **AC5** — 移除與停止（表格）：`--remove` 保留其他藝人的順序與 since，註記沒有追蹤的 ID；移除全部就是 `--stop`；帶 `--yes` 的 `--stop` 只寫入使用者的文字；在終端機上 `y` 寫入，其他回答什麼都不送出（結束碼 0）；沒有終端機又沒有 `--yes`，在送出任何東西之前結束碼 2；在沒有追蹤的播放清單上 `--remove` 是結束碼 1 且什麼都不送出，`--stop` 則是結束碼 0 且什麼都不送出
 - **AC6** — `update --list` 與請求（表格）：讀取標頭，不是自己的或沒有追蹤的播放清單被拒絕；`ArtistUpdates` 帶有 UUID 與依區塊順序的選定藝人及它們的 since（沒有給定時是所有藝人；否則只有給定的；有 `--from-start` 時每位都是 `never`）；沒有追蹤的 `ARTIST` 不送出更新且結束碼 1；各行與 `--json` 依回答的順序；stderr 的摘要，包括日期範圍與 `in all releases`；沒有新曲目；不寫入任何東西
-- **AC7** — `update --all`（表格）：依順序、帶 `allow_duplicates` 的 100 首 `AddToPlaylist` 批次；然後讀取標頭並以一次 `EditPlaylist`，其描述是區塊的當前內容經過 `advanced`：讀取過的藝人是取得日期，沒有被選定的藝人與期間新加入的藝人不變，被移除的藝人消失；`Added <N> tracks to <title>`；沒有新曲目就不加入任何東西，但仍送出 `EditPlaylist`，結束碼 0；區塊在第二次讀取時消失則不送出 `EditPlaylist`；加入失敗不送出 `EditPlaylist`（結束碼 1）；`EditPlaylist` 失敗給出它的訊息（結束碼 1）
-- **AC8** — `update --skip`（表格）：沒有 `AddToPlaylist`；讀取標頭並一次 `EditPlaylist`，同 AC7；`Skipped <N> tracks for <title>`；沒有新曲目；區塊消失；`EditPlaylist` 失敗給出 `The update date of <title> was not saved`（結束碼 1）
-- **AC9** — 失敗的藝人（表格）：使用 `--all` 時，其他藝人的曲目被加入，`EditPlaylist` 只移動其他藝人，並印出 `Could not load <names>; their update dates were kept`，結束碼 1；`--skip` 相同（沒有加入）；沒有新曲目又有失敗：其他藝人被移動，結束碼 1 並帶它的訊息；`--list` 印出候選曲目與名稱，結束碼 1；所有選定的藝人都失敗是播放器的錯誤，不寫入任何東西
+- **AC7** — `update --all`（表格）：依順序、帶 `allow_duplicates` 的 100 首 `AddToPlaylist` 批次；然後讀取標頭並以一次 `EditPlaylist`，其描述是區塊的當前內容經過 `advanced`：讀取過的藝人是取得日期，沒有被選定的藝人與期間新加入的藝人不變，被移除的藝人消失；`Added <N> tracks to <title>`；沒有新曲目時更新之後不送出任何東西，結束碼 0；區塊在第二次讀取時消失則不送出 `EditPlaylist`；加入失敗不送出 `EditPlaylist`（結束碼 1）；`EditPlaylist` 失敗給出它的訊息（結束碼 1）
+- **AC8** — `update --skip`（表格）：沒有 `AddToPlaylist`；讀取標頭並一次 `EditPlaylist`，同 AC7；`Skipped <N> tracks for <title>`；沒有新曲目時更新之後不送出任何東西；區塊消失；`EditPlaylist` 失敗給出 `The update date of <title> was not saved`（結束碼 1）
+- **AC9** — 失敗的藝人（表格）：使用 `--all` 時，其他藝人的曲目被加入，`EditPlaylist` 只移動其他藝人，並印出 `Could not load <names>; their update dates were kept`，結束碼 1；`--skip` 相同（沒有加入）；沒有新曲目又有失敗：不寫入任何東西，結束碼 1 並帶它的訊息；`--list` 印出候選曲目與名稱，結束碼 1；所有選定的藝人都失敗是播放器的錯誤，不寫入任何東西
 - **AC10** — 等待與進度（表格）：更新的 `recv` 最多等待 `UPDATE_IDLE`（2 分鐘），帶有該更新 `id` 的每個 `LibraryProgress` 讓它再得到一次 `UPDATE_IDLE`，帶別的 `id` 的回報則不會；靜默 `UPDATE_IDLE` 是 `The player did not answer`（結束碼 1），不寫入任何東西；其他請求等待 5 秒；stderr 是終端機時，第一行與每次回報的行就地寫入，並在結果之前清除；不是終端機時，stderr 只有結果
 - **AC11** — 0023 用在追蹤中的播放清單（表格）：`edit --description` 保留區塊（`""` 只清除使用者的文字），超過 4000 個字元被拒絕；在沒有追蹤的播放清單上則與以前一樣取代整個描述；`fork` 建立的副本只有使用者的文字；`list --json` 有 `tracking`（狀態的物件，沒有區塊、區塊損壞與收藏（追蹤）的播放清單則為 `null`）
 - **AC12** — 透過執行檔：`playlist track 5003258 x` 是結束碼 2（`Not a playlist: 5003258`… 同 0023），三種模式都沒有的 `playlist update <uuid>` 是結束碼 2 且什麼都不送出；沒有播放器時，`track` 與 `update` 以結束碼 1 結束並帶 0005 的訊息
@@ -143,7 +143,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 | 以 0032 追蹤的播放清單（有 `since:` 行） | 不算追蹤：`track` 以結束碼 1 結束，`update` 拒絕它；`track PLAYLIST ARTIST…` 以 `never` 開始新的區塊（0034「Edge cases」） |
 | `new --track` 的 `-d` 文字以區塊的提示行結尾 | 使用者的文字就是 `-d` 給的；`render` 寫入它，而下一次讀取以最後一個提示行當作區塊的開頭（0032 AC1） |
 | 播放器設了 `tracking_first_months`，而藝人處於 `never` | 範圍由播放器的上限（0034「Setting」）決定，來自它自己的 `app.toml` 與環境，不是 CLI 的；此時 `<range>` 是日期 |
-| 沒有新曲目時計時器上的 `update --all` | 讀取過的藝人的日期每次執行都會移動（決策 12），所以下一次執行只讀一天，而不是再讀整個範圍 |
+| 沒有新曲目時計時器上的 `update --all` | 不寫入任何東西（決策 12），所以下一次執行會再讀同樣的範圍，每次執行多一天；處於 `never`、整份作品都已在播放清單裡的藝人，每次執行都會被整份讀一遍，直到這次更新的某位藝人有新東西為止。選定藝人可以讓這樣的執行保持簡短 |
 
 <a id="test-plan"></a>
 ## 測試計畫
@@ -166,7 +166,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 | AC12 | `crates/app/tests/daemon.rs` :: `ac12_tracking_exit_codes` | 執行檔的結束碼與訊息 | 子指令不存在 |
 | AC13 | `crates/app/tests/docs.rs` :: `ac13_tracking_commands_documented` + 驗收時閱讀的 zh-TW 副本與 README | 指令、模式與計時器範例在 `daemon.md` 中 | 缺少該節 |
 
-**手動檢查**（即時 Tidal，對一個使用既有工作階段的隔離播放器，用完即丟的播放清單事後刪除）：帶兩位藝人（其中一位作品很多）與 `-d` 的 `new --track`，然後 `track` 與 `track --json`（兩位都是 `never`）；Tidal 網頁播放器中的描述；`track` 加入第三位並 `--remove` 一位；在終端機上對小的那位藝人 `update <the small artist> --list`，帶進度，然後 `--all`，以及 `track` 只對那位藝人顯示今天；對全部藝人 `update --skip` 並計時（假設 A1：沒有 2 分鐘的靜默）；再次 `update --all` 顯示沒有新的東西卻仍移動日期；`update <the large artist> --from-start --list`；`edit --description` 保留區塊；沒有終端機時 `update … --all 2>log` 讓 `log` 只留下結果；在終端機上 `track --stop`，以及沒有終端機時被拒絕。它印到 shell，所以 PR 引用輸出。
+**手動檢查**（即時 Tidal，對一個使用既有工作階段的隔離播放器，用完即丟的播放清單事後刪除）：帶兩位藝人（其中一位作品很多）與 `-d` 的 `new --track`，然後 `track` 與 `track --json`（兩位都是 `never`）；Tidal 網頁播放器中的描述；`track` 加入第三位並 `--remove` 一位；在終端機上對小的那位藝人 `update <the small artist> --list`，帶進度，然後 `--all`，以及 `track` 只對那位藝人顯示今天；對全部藝人 `update --skip` 並計時（假設 A1：沒有 2 分鐘的靜默）；再次 `update --all` 顯示沒有新的東西，區塊維持原樣；`update <the large artist> --from-start --list`；`edit --description` 保留區塊；沒有終端機時 `update … --all 2>log` 讓 `log` 只留下結果；在終端機上 `track --stop`，以及沒有終端機時被拒絕。它印到 shell，所以 PR 引用輸出。
 
 <a id="crate-placement"></a>
 ## Crate 配置
@@ -217,9 +217,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 10. **`--skip`**：移動日期而不加入，如 `a/s/n` 問題的 `s`。*（落選：只有 `--all` 與 `--dry-run`）*
 11. **只在終端機上顯示進度**，在 stderr 就地改寫。*（落選：每次回報一行，永遠如此，會灌滿計時器的記錄；回答之前什麼都不顯示）*
 
-本次修訂提出：
-
-12. **沒有新曲目時仍移動日期**，在 `--all` 與 `--skip` 下：範圍已經讀過，其中沒有待處理的東西，所以下一次更新從取得日期開始。沒有它的話，計時器每次執行都會把沒變動的藝人的整個範圍再讀一遍，處於 `never` 的藝人則是整份作品。這與 TUI 不同，TUI 的 *No new tracks* 不寫入任何東西（0032、0034）。*其他選項*：什麼都不寫入，如 TUI
+12. **沒有新曲目時不寫入任何東西**，在 `--all` 與 `--skip` 下，與 TUI 的 *No new tracks* 相同（0032、0034）：只有更新找到東西時日期才會移動。*（落選：照樣移動讀取過的藝人的日期，讓計時器不會再讀沒變動的範圍）*
 
 <a id="out-of-scope"></a>
 ## 不在範圍內
@@ -231,4 +229,3 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - 防止同一個播放清單同時兩次更新的鎖
 - 從 CLI 取消更新（0034 的不在範圍內）；CLI 放棄時不會通知播放器
 - 播放器依自己的排程更新（0032 的不在範圍內）
-- TUI 在沒有新曲目時移動日期（決策 12 是 CLI 的；TUI 需要它自己的規格變更）
