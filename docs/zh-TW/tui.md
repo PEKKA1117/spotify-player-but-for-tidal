@@ -628,7 +628,7 @@ Tidal 不會比對這三項在其他地方的變更：以最後儲存的為準�
 <a id="artist-tracking-playlists"></a>
 ## 追蹤藝人的播放清單
 
-你自己的播放清單可以**追蹤藝人**：之後 *Update contents* 會找出這些藝人自上次更新以來發行的曲目，讓你挑選要加入哪些。不會自動加入任何東西。
+你自己的播放清單可以**追蹤藝人**：之後 *Update contents…* 會找出這些藝人自各自上次更新以來發行的曲目，或他們的整份作品，讓你挑選要加入哪些。不會自動加入任何東西。
 
 <a id="starting-and-changing"></a>
 ### 開始與變更
@@ -638,7 +638,7 @@ Tidal 不會比對這三項在其他地方的變更：以最後儲存的為準�
 - **Track in playlist…**（在藝人的列或頁面的動作選單中）開啟標題為 `Track <artist> in` 的播放清單選擇器：尚未追蹤藝人的播放清單會開始追蹤這位藝人，已追蹤的則會把這位藝人加進去（`Tracking <artist> in <title>`，或 `<title> already tracks <artist>`）。*New playlist…* 會建立一個以藝人命名且追蹤該藝人的播放清單
 - **Stop tracking** 會詢問 `Stop tracking artists in <title>? Its update date is forgotten. (y/n)`（設定 `confirm_removals = false` 時不會詢問，見[確認移除](#confirming-removals)）；播放清單會保留它的曲目與你的描述
 
-一個播放清單最多追蹤 50 位藝人，而它的整個描述（你的文字加上下方的區塊）最多 4000 個字元：變更超過任一上限時會告知（`Too many artists to track in <title> (at most 50)`、`The description of <title> would be too long`），且不會送出任何內容。只有你自己的播放清單可以追蹤藝人；已追蹤（follow）的播放清單與 *Collected Tracks* 不行。
+以上述方式新加入的藝人從 `never`（見下）開始；原本就被追蹤的藝人保留各自的日期。一個播放清單最多追蹤 50 位藝人，而它的整個描述（你的文字加上下方的區塊）最多 4000 個字元：變更超過任一上限時會告知（`Too many artists to track in <title> (at most 50)`、`The description of <title> would be too long`），且不會送出任何內容。只有你自己的播放清單可以追蹤藝人；已追蹤（follow）的播放清單與 *Collected Tracks* 不行。
 
 <a id="where-it-is-kept"></a>
 ### 存放位置
@@ -649,24 +649,39 @@ Tidal 不會比對這三項在其他地方的變更：以最後儲存的為準�
 Songs I like from these artists.
 
 [tidal-player] New tracks by the artists below are added by tidal-player. Edit them there, not here.
-since: 2026-12-08
-artist: 5003258 TryHardNinja
-artist: 9320271 Nico Collins
+artist: 5003258 2026-12-08 TryHardNinja
+artist: 9320271 never Nico Collins
 ```
 
-`since:` 是你最後一次確認更新的日期（第一次更新前為 `never`）。播放器只顯示你的文字：在音樂庫的 Playlists 視窗中，該播放清單的列以 `↻ ` 開頭，其頁面標題以 `tracking <names>` 結尾（超過三位時為 `tracking 7 artists`）。如果狀態區塊被手動改到無法讀取（日期錯誤、出現不認得的行），這不算錯誤：該播放清單只是不再追蹤藝人，整個描述會當作文字顯示。
+每位藝人有自己的日期：最後一次為這位藝人確認或略過更新的那一天；還沒更新過的藝人是 `never`。播放器只顯示你的文字：在音樂庫的 Playlists 視窗中，該播放清單的列以 `↻ ` 開頭，其頁面標題以 `tracking <names>` 結尾（超過三位時為 `tracking 7 artists`）。如果狀態區塊被手動改到無法讀取（日期錯誤、出現不認得的行），這不算錯誤：該播放清單只是不再追蹤藝人，整個描述會當作文字顯示。舊版本追蹤的播放清單（區塊裡有 `since:` 行）也是這樣顯示：用 *Track artists…* 重新追蹤，藝人會從 `never` 開始。
 
 <a id="updating"></a>
 ### 更新
 
-**Update contents**（在已追蹤藝人的播放清單上）會顯示 `Looking for new tracks for <title>…` 並在背景持續進行；其他按鍵仍可使用。播放器會查看每位被追蹤藝人自 `since:` 以來（第一次則是最近的 [`tracking_first_months`](config.md#apptoml) 個月，預設 3 個月）發行的專輯、EP 與單曲，以及該藝人*客串*的發行項目。它保留藝人掛名（主要或客串）的曲目，剔除被 [`hide_versions`](config.md#apptoml) 隱藏的版本、播放清單已有的曲目（包含同一錄音的其他發行版本）以及重複的曲目，並把剩下的以最新發行的在前，顯示在 **New tracks** 頁面：
+一位藝人的更新會讀取：
 
-- 標題為 `New tracks for <title> · <N> tracks · since <date>`，每列附上發行日期
+- **從它的日期起**：自那一天以來的發行項目
+- **從頭**：日期是 `never` 時，讀取這位藝人的整份作品，也就是專輯、EP、單曲與其*客串*的發行項目的每一頁。設定了 [`tracking_first_months`](config.md#apptoml) 時，則只往前讀那麼多個月。播放清單的內容不影響範圍：你已經有的曲目會從提供的結果中剔除，但不會縮短範圍
+
+**Update contents…**（在已追蹤藝人的播放清單上）開啟 **Update** 彈出視窗，標題為 `Update <title>`：第一列是 *All artists*，接著依區塊的順序列出被追蹤的藝人，右側是各自的日期（`since 2026-12-08`、`never`）：
+
+- `space` 勾選或取消勾選游標所在的藝人（*All artists* 不行），`/` 篩選，`Esc` 不更新直接關閉
+- `Enter` 更新已勾選的藝人；沒有勾選時，更新游標所在的列：那位藝人，或在 *All artists* 上更新所有藝人
+- 只追蹤一位藝人的播放清單不會開啟彈出視窗：動作會直接更新那位藝人
+
+**Update contents from the start…** 開啟同一個彈出視窗，標題為 `Update <title> from the start`，每一列右側都寫 `from the start`：選定的藝人這一次會讀取整份作品（或 `tracking_first_months` 的範圍）。在你確認或略過這次更新之前，區塊不會改變。
+
+更新時會顯示 `Looking for new tracks for <title>…`，隨著發行項目被找到與讀取，再變成 `Looking for new tracks for <title>… <done>/<total> releases`（`total` 會在讀取清單期間增加），並在背景持續進行；其他按鍵仍可使用，這段期間開啟的頁面照常載入。整份作品是幾百個請求，所以大型藝人的第一次更新要花幾分鐘：播放器同時最多進行 4 個請求，每秒最多開始 4 個；Tidal 回應請求太頻繁時，播放器會等待（最多 30 秒）再重試；仍然失敗的藝人會在下面被點名。
+
+它保留藝人掛名（主要或客串）的曲目，剔除被 [`hide_versions`](config.md#apptoml) 隱藏的版本、播放清單已有的曲目（包含同一錄音的其他發行版本）以及重複的曲目，並把剩下的以最新發行的在前，顯示在 **New tracks** 頁面：
+
+- 標題為 `New tracks for <title> · <N> tracks · since <date>`；有藝人讀取了整份作品時為 `· all releases`；有多位藝人時，`<date>` 是他們起始日中最早的一天。每列附上發行日期
 - 和其他清單一樣：可播放、加入佇列、開啟動作選單、[篩選](#filtering-a-list)、[排序](#sorting-a-list)與[選取](#selecting-rows)
-- **`u`**（`ConfirmUpdate`）把選取的曲目依顯示順序加入播放清單；沒有選取任何曲目時，會針對顯示的列詢問 `Add all <N> tracks to <title>? (y/n)`。接著 `since:` 移到查詢曲目的那一天，訊息顯示 `Added <N> tracks to <title>`，頁面關閉。你沒有挑選的曲目不會再次出現
-- 離開頁面不會加入任何東西，也不會移動 `since:`：下次更新會再次提供同樣的曲目
+- **`u`**（`ConfirmUpdate`）把選取的曲目依顯示順序加入播放清單，然後移動日期。沒有選取任何曲目時，會針對顯示的列詢問 `Add all <N> tracks to <title>, skip them all, or cancel? (a/s/n)`：`a` 全部加入，`s` 什麼都不加、只移動日期（`Skipped <N> tracks for <title>`），`n` 或 `Esc` 什麼都不做。即使設定了 `confirm_removals = false` 也會詢問
+- **日期**：這次更新讀取過的藝人，日期移到查詢曲目的那一天（`Added <N> tracks to <title>`，頁面關閉）。無法載入的藝人、沒有被選來更新的藝人，以及更新期間新加入的藝人保留原本的日期，所以下次更新會再讀取他們。你沒有挑選的曲目，在日期移動之後不會再次出現
+- 離開頁面不會加入任何東西，也不會移動日期：下次更新會再次提供同樣的曲目
 
-沒有新曲目時會顯示 `No new tracks for <title> since <date>`，且不開啟頁面。無法載入的藝人會被點名（`Could not load <names>`），其餘藝人仍會提供。
+沒有新曲目時會顯示 `No new tracks for <title> since <date>`（或 `in all releases`），且不開啟頁面。無法載入的藝人會被點名（`Could not load <names>`），其餘藝人仍會提供。
 
 <a id="adding-tracks"></a>
 ## 加入曲目

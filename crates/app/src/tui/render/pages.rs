@@ -1289,7 +1289,33 @@ pub(super) fn render_popup(state: &State, frame: &mut Frame, page: Option<Rect>,
             });
             menu(frame, look, page, &title, &labels, picker.cursor, status);
         }
-        Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } | Popup::Update(_) => {}
+        // Spec 0034: *All artists*, then `[x] name` with its since on the
+        // right.
+        Popup::Update(picker) => {
+            let rows = picker.visible();
+            let widest = rows
+                .iter()
+                .map(|r| text_width(&picker.label(*r)))
+                .max()
+                .unwrap_or(0);
+            let labels: Vec<String> = rows
+                .iter()
+                .map(|r| {
+                    let right = picker.since_text(*r);
+                    if right.is_empty() {
+                        picker.label(*r)
+                    } else {
+                        format!("{}  {right}", pad(&picker.label(*r), widest))
+                    }
+                })
+                .collect();
+            let mut title = picker.title();
+            if picker.typing || !picker.filter.is_empty() {
+                title += &format!(" · /{}", picker.filter);
+            }
+            menu(frame, look, page, &title, &labels, picker.cursor, None);
+        }
+        Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } => {}
     }
 }
 

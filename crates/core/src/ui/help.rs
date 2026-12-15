@@ -35,7 +35,7 @@
 use super::dispatch;
 use super::keymap::{ActionKind, Binding, COMMANDS, KeySequence, Target, UiCommand};
 use super::page::{Load, Page, WindowKind};
-use super::popup::Popup;
+use super::popup::{Confirmed, Popup};
 use super::search::SearchFocus;
 use super::{Connection, Effect, Key, PageKind, State, browse, filter, select, sort};
 
@@ -586,6 +586,16 @@ fn popup_fixed_rows(popup: &Popup) -> Vec<HelpRow> {
     }
     let rows: &[(&str, &str)] = match popup {
         Popup::Roles { .. } => &[("space", "check / uncheck")],
+        // Spec 0034: the Update popup's rows, and the `a/s/n` question.
+        Popup::Update(_) => &[
+            ("space", "check / uncheck"),
+            ("enter", "update"),
+            ("esc", "cancel"),
+        ],
+        Popup::Confirm {
+            on_yes: Confirmed::AddNew(_),
+            ..
+        } => &[("a", "add all"), ("s", "skip all"), ("n", "cancel")],
         Popup::TrackedArtists(_) => &[
             ("space", "check / uncheck"),
             ("enter", "save"),

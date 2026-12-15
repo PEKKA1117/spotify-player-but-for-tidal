@@ -867,6 +867,30 @@ pub(super) fn popup_fixed_key(state: &mut State, key: Key) -> Option<Vec<Effect>
     match (state.popup.as_mut()?, key) {
         (Popup::NewPlaylist { .. }, _) => Some(name_key(state, key)),
         (Popup::EditPlaylist { .. }, _) => Some(edit_key(state, key)),
+        // Spec 0034: the question of `u` without a selection is `a/s/n`.
+        (
+            Popup::Confirm {
+                on_yes: Confirmed::AddNew(_),
+                ..
+            },
+            Key::Char(c @ ('a' | 's')),
+        ) => match state.popup.take() {
+            Some(Popup::Confirm {
+                on_yes: Confirmed::AddNew(add),
+                ..
+            }) => Some(match c {
+                'a' => tracking::add_new(state, add, true),
+                _ => tracking::skip_new(state, add),
+            }),
+            _ => Some(Vec::new()),
+        },
+        (
+            Popup::Confirm {
+                on_yes: Confirmed::AddNew(_),
+                ..
+            },
+            Key::Char('y'),
+        ) => Some(Vec::new()),
         (Popup::Confirm { .. }, Key::Char('y')) => match state.popup.take() {
             Some(Popup::Confirm { on_yes, .. }) => Some(confirmed(state, on_yes)),
             _ => Some(Vec::new()),
@@ -894,6 +918,9 @@ pub(super) fn popup_fixed_key(state: &mut State, key: Key) -> Option<Vec<Effect>
         }
         (Popup::TrackedArtists(picker), key) if picker.typing || key == Key::Char(' ') => {
             Some(tracking::picker_key(state, key))
+        }
+        (Popup::Update(picker), key) if picker.typing || key == Key::Char(' ') => {
+            Some(tracking::update_key(state, key))
         }
         (Popup::Roles { checked, cursor }, Key::Char(' ')) => {
             checked[*cursor] = !checked[*cursor];
@@ -1354,7 +1381,7 @@ pub(super) fn popup_command(state: &mut State, command: UiCommand) -> Vec<Effect
         // Their keys are fixed: only `ClosePopup` acts on them; the Themes
         // popup's commands are its own (above).
         Popup::TrackedArtists(picker) => return tracking::popup_command(state, picker, command),
-        popup @ Popup::Update(_) => state.popup = Some(popup),
+        Popup::Update(picker) => return tracking::update_command(state, picker, command),
         popup @ (Popup::NewPlaylist { .. } | Popup::EditPlaylist { .. } | Popup::Themes { .. }) => {
             state.popup = Some(popup);
         }
@@ -1542,6 +1569,7 @@ fn run(state: &mut State, title: &str, action: MenuAction) -> Vec<Effect> {
         }
         tracked @ (MenuAction::TrackArtists(_)
         | MenuAction::UpdateContents(_)
+        | MenuAction::UpdateFromStart(_)
         | MenuAction::EditTracked(_)
         | MenuAction::StopTracking(_)
         | MenuAction::TrackInPlaylist(_)) => tracking::run(state, tracked).unwrap_or_default(),
