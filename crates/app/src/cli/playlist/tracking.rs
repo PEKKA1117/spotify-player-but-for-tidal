@@ -185,7 +185,7 @@ pub(super) fn edited_description(playlist: &PlaylistSummary, text: &str) -> Resu
 
 /// What `fork` copies: the user's text, without a block.
 pub(super) fn forked_description(playlist: &PlaylistSummary) -> String {
-    parse(description(playlist)).0
+    user_text(description(playlist))
 }
 
 /// `track --json`'s object, and `list --json`'s `tracking`.
