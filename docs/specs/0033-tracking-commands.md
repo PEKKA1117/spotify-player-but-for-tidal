@@ -213,3 +213,16 @@ Revised to 0034, answered by the user on 2026-12-16:
 - A lock against two updates of one playlist at once
 - Cancelling an update from the CLI (0034's out of scope); the player is not told when the CLI gives up
 - The player updating on its own schedule (0032's out of scope)
+
+## Implementation notes
+
+Choices made where the spec was silent:
+
+- **Arguments**: `--remove` takes its own artists (`--remove ARTIST…`), apart from the positional `ARTIST…` of adding, so `track PLAYLIST 1 --remove 2` is refused (`Give the artists to remove after --remove, not before it`); `PLAYLIST` comes before `--remove`, which would take it otherwise. The usage errors the spec does not word are: `--stop takes no artists`, `--remove and --stop cannot be used together`, `--remove needs at least one artist`, `--json only shows the state: it cannot be used with a change`, `--yes only goes with --stop` and `--json only goes with --list`
+- **Removing every artist** with `--remove` asks `--stop`'s question on a terminal. With no terminal the header has been read by then, so it cannot be exit 2 "before anything is sent": it is exit 1 with `Use --stop --yes to stop tracking without a terminal`, nothing written
+- **The limits** are checked as early as they can be: the artist count and the user's text alone (against 4000 characters) before any page is read, the whole description after the names are known
+- **Several messages for one outcome**: with no new tracks and some artists failed, every mode says `No new tracks for <title> <range>; could not load <names>` (exit 1), `--list` printing its (empty) output first. `--list` with candidates and failed artists ends with `Could not load <names>` (no "dates kept": it writes nothing). Counts are `1 track` / `2 tracks` and `1 new track` / `2 new tracks`
+- **Moving the dates** reports "not saved" (exit 1, `--all`'s or `--skip`'s message) when the second header read fails, or when the rewritten block would pass 4000 characters (a date is longer than `never`), as well as when the `EditPlaylist` fails. With `--all`, `Added <N> tracks to <title>` goes to stdout only once the dates are saved
+- **Progress**: `\r<text>\x1b[K` rewrites the line and `\r\x1b[K` clears it, also before an error; a report with another `id` is skipped, as every other message while waiting
+- **JSON**: `--list --json`'s `album` is the album's title; `track --json` is one line. `list --json`'s `tracking` is `null` for a followed playlist whatever its description holds
+- **Seams**: `execute` takes a `Timing { reply, idle }` (`REPLY_TIMEOUT` and `UPDATE_IDLE` in `run`, short values in tests) and whether stderr is a terminal; `Plan::New` gains `track`, and `Plan` gains `Track` and `Update`

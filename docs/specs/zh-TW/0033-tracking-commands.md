@@ -229,3 +229,17 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - 防止同一個播放清單同時兩次更新的鎖
 - 從 CLI 取消更新（0034 的不在範圍內）；CLI 放棄時不會通知播放器
 - 播放器依自己的排程更新（0032 的不在範圍內）
+
+<a id="implementation-notes"></a>
+## 實作備註
+
+規格沒有說明之處所做的選擇：
+
+- **引數**：`--remove` 自己帶藝人（`--remove ARTIST…`），與加入用的位置引數 `ARTIST…` 分開，所以 `track PLAYLIST 1 --remove 2` 會被拒絕（`Give the artists to remove after --remove, not before it`）；`PLAYLIST` 要放在 `--remove` 之前，否則會被它當成藝人。規格沒有寫明文字的使用錯誤如下：`--stop takes no artists`、`--remove and --stop cannot be used together`、`--remove needs at least one artist`、`--json only shows the state: it cannot be used with a change`、`--yes only goes with --stop`、`--json only goes with --list`
+- **用 `--remove` 移除每一位藝人**時，在終端機上會問 `--stop` 的問題。沒有終端機時，那時標頭已經讀過了，所以不可能是「任何東西送出之前」的結束碼 2：改為結束碼 1，訊息為 `Use --stop --yes to stop tracking without a terminal`，不寫入任何東西
+- **限制**盡早檢查：藝人數量與單獨的使用者文字（對照 4000 個字元）在讀取任何頁面之前檢查，完整的描述則在知道名稱之後檢查
+- **同一種結果的幾則訊息**：沒有新曲目且有藝人失敗時，每種模式都說 `No new tracks for <title> <range>; could not load <names>`（結束碼 1），`--list` 先印出它（空的）輸出。`--list` 有候選曲目又有失敗的藝人時，以 `Could not load <names>` 結尾（沒有「dates kept」：它不寫入任何東西）。數量寫成 `1 track`／`2 tracks` 與 `1 new track`／`2 new tracks`
+- **移動日期**時，除了 `EditPlaylist` 失敗之外，第二次讀取標頭失敗，或重寫後的區塊會超過 4000 個字元（日期比 `never` 長），也都回報「未儲存」（結束碼 1，用 `--all` 或 `--skip` 的訊息）。`--all` 的 `Added <N> tracks to <title>` 要等日期儲存後才寫到 stdout
+- **進度**：`\r<text>\x1b[K` 就地改寫該行，`\r\x1b[K` 清除它，錯誤之前也會清除；別的 `id` 的回報會被略過，等待時的其他訊息也一樣
+- **JSON**：`--list --json` 的 `album` 是專輯標題；`track --json` 是一行。`list --json` 的 `tracking` 對你所追隨（followed）的播放清單一律為 `null`，不論其描述是什麼
+- **接縫**：`execute` 接收 `Timing { reply, idle }`（`run` 用 `REPLY_TIMEOUT` 與 `UPDATE_IDLE`，測試用短的值）以及 stderr 是否為終端機；`Plan::New` 多了 `track`，`Plan` 多了 `Track` 與 `Update`

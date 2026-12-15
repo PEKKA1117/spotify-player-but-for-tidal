@@ -1,5 +1,11 @@
 //! Spec 0033: the artist-tracking commands against the fake player.
 
+#![expect(
+    clippy::type_complexity,
+    clippy::single_range_in_vec_init,
+    reason = "table rows are tuples of what a case sets and expects; `adds` takes ranges of track IDs"
+)]
+
 use std::time::Duration;
 
 use tidal_player_core::library::{Candidate, LibraryRequest, PageRequest, Updates};
@@ -779,7 +785,6 @@ fn ac6_list() {
     };
     let summary_since = "2 new tracks for Mine since 2026-12-08\n";
     // (what, artists, from_start, json, answer, request artists, code, out, err)
-    #[allow(clippy::type_complexity)]
     let rows: Vec<(
         &str,
         Vec<u64>,
@@ -964,7 +969,6 @@ fn ac7_update_all() {
     let many: Vec<Candidate> = (1..=250).map(plain).collect();
     // (what, candidates, artists, edited meanwhile, fail_write,
     //  sent after the update, code, stdout, stderr)
-    #[allow(clippy::type_complexity)]
     let rows: Vec<(
         &str,
         Vec<Candidate>,
@@ -1117,7 +1121,6 @@ fn ac8_update_skip() {
     let ask_both = ask(&[(A, NINJA, Some("2026-12-08")), (B, NICO, None)]);
     // (what, candidates, edited meanwhile, fail_write, sent after, code,
     //  stdout, stderr)
-    #[allow(clippy::type_complexity)]
     let rows: Vec<(
         &str,
         Vec<Candidate>,
@@ -1206,7 +1209,6 @@ fn ac9_failed_artists() {
     let ask_both = ask(&[(A, NINJA, Some("2026-12-08")), (B, NICO, None)]);
     let moved_a = moved("Words", &[(A, NINJA, TODAY), (B, NICO, None)]);
     // (what, mode, answer, sent after the update, code, stdout, stderr)
-    #[allow(clippy::type_complexity)]
     let rows: Vec<(
         &str,
         UpdateMode,
