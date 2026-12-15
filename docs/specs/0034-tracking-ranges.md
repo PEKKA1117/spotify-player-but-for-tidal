@@ -190,7 +190,7 @@ Answered by the user on 2026-12-15, while designing #130:
 
 ## Out of scope
 
-- The CLI: 0033 is revised after this spec (decision 12)
+- The CLI: [0033](0033-tracking-commands.md), revised after this spec (decision 12)
 - Remembering, per track, what was shown and not picked (0032 decision 3 still holds)
 - Pacing or retrying any request other than an update
 - Cancelling an update that is running
