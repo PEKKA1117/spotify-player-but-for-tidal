@@ -221,6 +221,10 @@ fn ac1_parse() {
             update_plan(&[A, B], UpdateMode::All, false),
         ),
         (
+            vec!["update", MINE, "--all", "--from-start"],
+            update_plan(&[], UpdateMode::All, true),
+        ),
+        (
             vec!["update", MINE, "--skip", "--from-start"],
             update_plan(&[], UpdateMode::Skip, true),
         ),
@@ -569,6 +573,13 @@ fn ac4_add_artists() {
             "Artist 123 was not found\n",
         ),
         (
+            "a description that would pass 4000 characters",
+            "x".repeat(3950),
+            vec![A],
+            vec![page_playlist(), page_artist(A)],
+            "The description of Mine would be too long\n",
+        ),
+        (
             "past 50 artists",
             fifty_block,
             vec![A],
@@ -581,7 +592,9 @@ fn ac4_add_artists() {
         let plan = track_plan(TrackChange::Add(artists));
         let (code, out, got) = run_plan(&mut player, &plan, None, false);
         assert_eq!(player.sent, sent, "{what}");
-        let refused = err.starts_with("Too many") || err.starts_with("Artist");
+        let refused = ["Too many", "Artist", "The description"]
+            .iter()
+            .any(|start| err.starts_with(start));
         assert_eq!((code, out.as_str()), (u8::from(refused), ""), "{what}");
         assert_eq!(got, err, "{what}");
     }
@@ -836,6 +849,17 @@ fn ac6_list() {
             false,
             answer(two(), vec![]),
             vec![(A, NINJA, None), (B, NICO, None)],
+            0,
+            lines.into(),
+            summary_since.into(),
+        ),
+        (
+            "given artists from the start",
+            vec![A],
+            true,
+            false,
+            answer(two(), vec![]),
+            vec![(A, NINJA, None)],
             0,
             lines.into(),
             summary_since.into(),
