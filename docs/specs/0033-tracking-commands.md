@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0033-tracking-commands.md)
 
-- **Status**: draft (2026-12-16, revised to 0034, as 0034's decision 12 asks); approved 2026-12-09 against 0032 (the user accepted decisions 4–7 as proposed); draft 2026-12-09
+- **Status**: approved (2026-12-16; the user accepted the revision, decision 12 as the TUI); draft 2026-12-16 (revised to 0034, as 0034's decision 12 asks); approved 2026-12-09 against 0032 (the user accepted decisions 4–7 as proposed); draft 2026-12-09
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)
 - **Depends on**: 0023 (implemented: `tidal-player playlist`, its `Session`, exit codes and `delete`'s question), 0032 (implemented: artist-tracking playlists, `tracking::parse`/`user_text`/`render`, the limits), 0034 (implemented: one since per artist, `Tracking::advanced`, `ArtistUpdates` with the chosen artists, `Updates.range_start`, `ServerMessage::LibraryProgress`, the player's pacing)

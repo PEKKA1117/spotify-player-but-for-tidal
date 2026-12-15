@@ -3,7 +3,7 @@
 <a id="0033--artist-tracking-commands"></a>
 # 0033 — 藝人追蹤指令
 
-- **狀態**：draft（2026-12-16，依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09
+- **狀態**：approved（2026-12-16；使用者接受本次修訂，決策 12 與 TUI 相同）；draft 2026-12-16（依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)
 - **相依於**：0023（implemented：`tidal-player playlist`、它的 `Session`、結束碼與 `delete` 的問題）、0032（implemented：藝人追蹤播放清單、`tracking::parse`/`user_text`/`render`、上限）、0034（implemented：每位藝人一個 since、`Tracking::advanced`、帶有選定藝人的 `ArtistUpdates`、`Updates.range_start`、`ServerMessage::LibraryProgress`、播放器的節流）
