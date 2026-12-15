@@ -783,18 +783,34 @@ fn ac13_tracking_commands_documented() {
             "Skipped 7 tracks for <title>",
             "does not track artists",
             "The player did not answer",
+            "does not track artist ",
+            "Type=oneshot",
             "[Timer]",
             "OnCalendar=",
+            "WantedBy=timers.target",
             "tidal-player playlist update <uuid> --all",
         ] {
             assert!(daemon.contains(needed), "docs/{name}: {needed}");
         }
-        let heading = if name.starts_with("zh-TW") {
+        let zh = name.starts_with("zh-TW");
+        let heading = if zh {
             "<a id=\"tracking-artists\"></a>"
         } else {
             "### Tracking artists"
         };
         assert!(daemon.contains(heading), "docs/{name}: {heading}");
+        let idle = if zh { "2 分鐘" } else { "2 minutes" };
+        assert!(daemon.contains(idle), "docs/{name}: the idle wait {idle}");
+        assert!(
+            !daemon.contains("TimeoutStartSec=") && !daemon.contains("TimeoutStartSec ="),
+            "docs/{name}: the timer example sets no TimeoutStartSec"
+        );
+        if zh {
+            for anchor in ["updating", "updating-on-a-schedule"] {
+                let a = format!("<a id=\"{anchor}\"></a>");
+                assert!(daemon.contains(&a), "docs/{name}: {a}");
+            }
+        }
         assert!(
             !daemon.contains("--dry-run"),
             "docs/{name}: --dry-run is the earlier draft's --list"
@@ -807,11 +823,11 @@ fn ac13_tracking_commands_documented() {
     for readme in ["../README.md", "../README.zh-TW.md"] {
         let text = doc(readme);
         assert!(
-            text.contains("playlist track"),
+            text.contains("`playlist track`"),
             "{readme}: mentions the tracking commands"
         );
         assert!(
-            text.contains("playlist update"),
+            text.contains("`playlist update`"),
             "{readme}: mentions update"
         );
     }

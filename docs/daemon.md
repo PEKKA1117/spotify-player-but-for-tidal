@@ -164,7 +164,7 @@ The exit codes are those of [`playback`](#one-shot-commands): 2 for a bad argume
 
 ### Tracking artists
 
-One of your own playlists can [track artists](tui.md#artist-tracking-playlists): each tracked artist and the date it was last updated are kept in a block at the end of the playlist's Tidal description, and an update finds what the artists released since. These commands do the same from a shell or a timer, with no TUI. `ARTIST` is an artist's Tidal ID (`5003258`) or its link (`https://tidal.com/artist/5003258`); a bare number is an artist here. `track` and `update` work on your own playlists only (`<title> is not your playlist`).
+One of your own playlists can [track artists](tui.md#artist-tracking-playlists): each tracked artist and the date it was last updated are kept in a block at the end of the playlist's Tidal description, and an update finds what the artists released since. These commands set up and update a tracking playlist from a shell or a timer, with no TUI (picking only some of the new tracks stays in the TUI). `ARTIST` is an artist's Tidal ID (`5003258`) or its link (`https://tidal.com/artist/5003258`); a bare number is an artist here. `track` and `update` work on your own playlists only (`<title> is not your playlist`).
 
 | Command | Does | Prints |
 |---|---|---|
@@ -185,7 +185,7 @@ $ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
 9320271	never	Nico Collins
 ```
 
-Every artist you add starts at `never`. Adding an artist that is already tracked (it keeps its date), removing one that is not, and stopping a playlist that does not track are not errors: they say so on stderr and exit 0, so a script can repeat them. `new --track` reads each artist's name first and creates nothing if one cannot be found (`Artist 123 was not found`, exit 1). `--stop` asks `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)` on a terminal; without one, `--yes` is required (exit 2 otherwise). At most 50 artists are tracked, and the description (your text and the block) at most 4000 characters: over either, the command stops with nothing sent.
+Every artist you add starts at `never`. Adding an artist that is already tracked (it keeps its date), removing one that is not, and stopping a playlist that does not track are not errors: they say so on stderr and exit 0, so a script can repeat them. `new --track` reads each artist's name first and creates nothing if one cannot be found (`Artist 123 was not found`, exit 1). `--stop` asks `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)` on a terminal; without one, `--yes` is required (exit 2 otherwise). Removing every tracked artist counts as `--stop`: it asks the same question, and needs `--yes` without a terminal. `--remove` on a playlist that tracks no artists exits 1 with `<title> does not track artists` and sends nothing. At most 50 artists are tracked, and the description (your text and the block) at most 4000 characters: over either, the command stops with nothing sent, exit 1, saying `Too many artists to track in <title> (at most 50)` or `The description of <title> would be too long`.
 
 #### Updating
 
@@ -193,7 +193,7 @@ Every artist you add starts at `never`. Adding an artist that is already tracked
 
 By default every tracked artist is updated. Name some `ARTIST`s after the playlist to update only those; the others are not read and keep their dates. An artist the playlist does not track stops the command before anything is sent (`<title> does not track artist 123`, exit 1).
 
-- `--list` writes nothing and prints one line per new track, newest release first: the release date, the track ID, its artists and its title; `--json` prints them as an array. stderr ends with `<N> new tracks for <title> since <date>`, or `in all releases` instead of a date when an artist was read whole (`No new tracks for <title> …` when there are none):
+- `--list` writes nothing and prints one line per new track, newest release first: the release date, the track ID, its artists and its title with the version; tabs and line breaks in names and titles are printed as spaces. `--json` prints an array of `{"id", "title", "version", "artists": [{"id", "name"}], "album", "released", "isrc"}`, where `version`, `album` and `isrc` are `null` when unknown. stderr ends with `<N> new tracks for <title> since <date>`, or `in all releases` instead of a date when an artist was read whole (`No new tracks for <title> …` when there are none):
 
   ```
   $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
@@ -204,9 +204,9 @@ By default every tracked artist is updated. Name some `ARTIST`s after the playli
 - `--all` adds those tracks to the playlist, then moves the update date of every artist that was read to the day the player looked
 - `--skip` adds nothing and moves the dates the same way, for when you have seen the new tracks and do not want them
 
-With no new tracks, `--all` and `--skip` write nothing and no date moves, so the next update reads the same range again. An add that fails stops with `Added N of M tracks to <title>: <reason>`, the dates are not moved and the exit code is 1; the next update offers the rest again.
+With no new tracks, `--all` and `--skip` write nothing and no date moves, so the next update reads the same range again. An add that fails stops with `Added N of M tracks to <title>: <reason>`, the dates are not moved and the exit code is 1; the next update offers the rest again. If only the dates cannot be saved, `--all` says `Added <N> tracks to <title>, but its update date was not saved` and `--skip` says `The update date of <title> was not saved`, both exit 1. If the playlist stopped tracking artists meanwhile (its block is gone or broken when the dates are rewritten), the added tracks stay and stderr says `Added <N> tracks to <title>; it no longer tracks artists` (`Skipped <N> tracks for <title>; it no longer tracks artists` for `--skip`), exit 0.
 
-When some artists cannot be loaded, the others still count: their tracks are added (`--all`) and their dates move, but **the failed artists keep theirs**, so the next update reads their days again. stderr says `Could not load <names>; their update dates were kept` and the exit code is 1, so a timer shows the failure; with `--list` the tracks are printed and the names are on stderr, also exit 1. When every artist fails, or the playlist cannot be loaded, it is the player's error, exit 1, with nothing written.
+When some artists cannot be loaded, the others still count: their tracks are added (`--all`) and their dates move, but **the failed artists keep theirs**, so the next update reads their days again. stderr says `Could not load <names>; their update dates were kept` and the exit code is 1, so a timer shows the failure; with `--list` the tracks are printed and the names are on stderr, also exit 1. With nothing new and some artists failed, nothing is written and stderr says `No new tracks for <title> <range>; could not load <names>`, exit 1. When every artist fails, or the playlist cannot be loaded, it is the player's error, exit 1, with nothing written.
 
 A first update of many artists from `never` can take minutes. On a terminal, stderr shows `Looking for new tracks for <title>…` and how many releases are done, rewritten in place; without one (a script, a timer) nothing is shown until the outcome, so a log holds only that. The command keeps waiting as long as the player reports progress and gives up after 2 minutes of silence (`The player did not answer`, exit 1, nothing written).
 
