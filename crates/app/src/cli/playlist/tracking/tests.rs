@@ -664,7 +664,7 @@ fn ac5_remove_and_stop() {
             TrackChange::Remove(vec![A, B]),
             None,
             vec![page_playlist()],
-            2,
+            1,
             "Use --stop --yes to stop tracking without a terminal\n".into(),
         ),
         (
