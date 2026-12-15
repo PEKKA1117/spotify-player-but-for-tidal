@@ -148,7 +148,7 @@ Queue: 2 of 12
 | 指令 | 作用 | 輸出 |
 |---|---|---|
 | `list`、`list --json` | 列出你的播放清單和你追蹤的播放清單 | 每個一行，或一個 JSON 陣列 |
-| `new NAME [-d DESCRIPTION] [--public]` | 建立播放清單，沒有 `--public` 就是私人 | 它的 UUID |
+| `new NAME [-d DESCRIPTION] [--public] [--track ARTIST]…` | 建立播放清單，沒有 `--public` 就是私人；有 `--track` 時，建立的是[追蹤這些藝人](#tracking-artists)的播放清單 | 它的 UUID |
 | `edit PLAYLIST [--name NAME] [--description TEXT] [--public \| --private]` | 只改你給的項目；`--description ""` 清除描述 | 無 |
 | `delete PLAYLIST [--yes]` | 刪除播放清單 | 無 |
 | `fork PLAYLIST [--name NAME]` | 把曲目和描述複製到新的私人播放清單，未指定名稱時為 `<title> (copy)` | 它的 UUID |
@@ -169,6 +169,95 @@ edad2071-060a-4392-870b-4dc9c5c6ac66	followed	25	Linkin Park Essentials
 `fork` 和 `import` 只複製曲目：播放清單裡的影片不會帶過去，stderr 會顯示 `Skipped 2 videos`。同一個 `import` 跑第二次不會再加入任何曲目；`--duplicates` 會加入每一首。如果加入到一半停止，stderr 會說明進度（`Added 300 of 1 234 tracks to <title>: <reason>`），已加入的曲目會保留，`fork` 仍會印出新的 UUID。
 
 結束代碼和 [`playback`](#one-shot-commands) 相同：參數錯誤為 2，且什麼都不會送出；沒有播放器、播放器回報錯誤或沒有回應為 1。
+
+<a id="tracking-artists"></a>
+### 追蹤藝人
+
+你自己的播放清單可以[追蹤藝人](tui.md#artist-tracking-playlists)：每位被追蹤的藝人和它上次更新的日期，都存放在播放清單 Tidal 描述尾端的一個區塊裡，更新時會找出這些藝人自那天以來的發行。這些指令讓你不用 TUI，直接從 shell 或計時器做同樣的事。`ARTIST` 是藝人的 Tidal ID（`5003258`）或它的連結（`https://tidal.com/artist/5003258`）；在這裡，單獨的數字一律視為藝人。`track` 和 `update` 只能用在你自己的播放清單（否則為 `<title> is not your playlist`）。
+
+| 指令 | 作用 | 輸出 |
+|---|---|---|
+| `new NAME [-d DESCRIPTION] [--public] [--track ARTIST]…` | 建立追蹤這些藝人的播放清單 | 它的 UUID |
+| `track PLAYLIST [--json]` | 顯示播放清單追蹤什麼 | 每位藝人一行，見下 |
+| `track PLAYLIST ARTIST…` | 也追蹤這些藝人；沒有在追蹤的播放清單會開始追蹤 | 無 |
+| `track PLAYLIST --remove ARTIST…` | 不再追蹤這些藝人 | 無 |
+| `track PLAYLIST --stop [--yes]` | 停止追蹤；更新日期會被忘記 | 無 |
+| `update PLAYLIST [ARTIST…] --list [--json] [--from-start]` | 列出新曲目；不加入任何曲目 | 曲目，見下 |
+| `update PLAYLIST [ARTIST…] --all [--from-start]` | 加入每一首新曲目，並移動藝人的更新日期 | `Added 7 tracks to <title>` |
+| `update PLAYLIST [ARTIST…] --skip [--from-start]` | 不加入任何曲目，只移動藝人的更新日期 | `Skipped 7 tracks for <title>` |
+
+`track PLAYLIST` 為每位被追蹤的藝人印出一行，以 tab 分隔：它的 ID、上次更新的日期（`YYYY-MM-DD`，第一次更新之前是 `never`）和它的名稱。`--json` 會印出 `{"artists": [{"id": 5003258, "name": "TryHardNinja", "since": "2026-12-08"}, {"id": 9320271, "name": "Nico Collins", "since": null}]}`。沒有追蹤藝人的播放清單什麼都不印，並以 `<title> does not track artists` 結束、結束代碼為 1，所以 `if tidal-player playlist track … >/dev/null` 能分辨兩種情況：
+
+```
+$ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
+5003258	2026-12-08	TryHardNinja
+9320271	never	Nico Collins
+```
+
+你加入的每位藝人都從 `never` 開始。加入已被追蹤的藝人（它保留原本的日期）、移除沒被追蹤的藝人、停止沒有在追蹤的播放清單都不算錯誤：stderr 會說明，結束代碼為 0，所以腳本可以重複執行。`new --track` 會先讀取每位藝人的名稱，只要有一位找不到就什麼都不建立（`Artist 123 was not found`，結束代碼 1）。`--stop` 在終端機上會先詢問 `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)`；沒有終端機時一定要加 `--yes`（否則結束代碼為 2）。最多追蹤 50 位藝人，描述（你的文字加上區塊）最多 4000 個字元：超過任何一項，指令就會停止，什麼都不會送出。
+
+<a id="updating"></a>
+#### 更新
+
+`update` 必須剛好給 `--all`、`--skip` 和 `--list` 其中一個，所以打錯字不會加入曲目或移動日期。它會找出藝人自各自的更新日期以來的發行，不含播放清單已有的曲目和你隱藏的版本。處於 `never` 的藝人會整個讀取，也就是它的整份作品，除非播放器的 `tracking_first_months`（[設定](config.md)）把範圍限制在最近幾個月。`--from-start` 會把每位選定的藝人都當成處於 `never` 來讀取，只對這次更新有效。
+
+預設會更新每一位被追蹤的藝人。在播放清單後面指定一些 `ARTIST`，就只更新這幾位；其他藝人不會被讀取，日期也不變。播放清單沒有追蹤的藝人會讓指令在送出任何東西之前就停止（`<title> does not track artist 123`，結束代碼 1）。
+
+- `--list` 不寫入任何東西，每首新曲目印一行，最新的發行在前：發行日期、曲目 ID、它的藝人和標題；`--json` 會把它們印成陣列。stderr 最後會有 `<N> new tracks for <title> since <date>`；有藝人是整個讀取時，日期的位置會是 `in all releases`（沒有新曲目時是 `No new tracks for <title> …`）：
+
+  ```
+  $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
+  2026-11-28	512345678	TryHardNinja, Nico Collins	Fight Song (Remix)
+  2026-11-14	498765432	TryHardNinja	Night Shift
+  ```
+
+- `--all` 把這些曲目加入播放清單，然後把每位已讀取藝人的更新日期移到播放器查看的那一天
+- `--skip` 不加入任何曲目，以同樣的方式移動日期，適合你看過新曲目但不想要它們的時候
+
+沒有新曲目時，`--all` 和 `--skip` 什麼都不寫入，日期也不會移動，所以下次更新會再讀同一個範圍。加入失敗時會以 `Added N of M tracks to <title>: <reason>` 停止，日期不會移動，結束代碼為 1；下次更新會再提供剩下的曲目。
+
+有些藝人載入失敗時，其他藝人仍然有效：他們的曲目會被加入（`--all`），日期也會移動，但**載入失敗的藝人保留原本的日期**，所以下次更新會再讀它們的那幾天。stderr 會顯示 `Could not load <names>; their update dates were kept`，結束代碼為 1，讓計時器看得出失敗；使用 `--list` 時會印出曲目，名稱則在 stderr，結束代碼同樣為 1。所有藝人都失敗，或播放清單無法載入時，就是播放器的錯誤，結束代碼 1，什麼都不會寫入。
+
+從 `never` 開始第一次更新很多位藝人，可能要好幾分鐘。在終端機上，stderr 會顯示 `Looking for new tracks for <title>…` 和已完成的發行數，並就地重寫；沒有終端機時（腳本、計時器）要到結果出來才會顯示東西，所以記錄裡只有結果。只要播放器持續回報進度，指令就會一直等；沉默 2 分鐘後才放棄（`The player did not answer`，結束代碼 1，什麼都不會寫入）。
+
+對追蹤中的播放清單用 `edit --description` 只會改你的文字，並保留追蹤區塊（`--description ""` 只清除你的文字）；`fork` 只複製你的文字，所以副本不會追蹤。`list --json` 為每個播放清單多一個 `tracking` 物件（與 `track --json` 相同，沒有則為 `null`）。
+
+<a id="updating-on-a-schedule"></a>
+#### 定時更新
+
+播放器不會自己更新，但 systemd 使用者計時器可以執行 `update --all`。它需要播放器在執行，所以請用[systemd 下的常駐程式](#running-the-daemon-under-systemd)。每個播放清單用一組 unit：同一個播放清單同時跑兩個更新，可能會把同樣的曲目加入兩次。`~/.config/systemd/user/tidal-player-tracking.service`：
+
+```ini
+[Unit]
+Description=Add new tracks of the artists a playlist tracks
+After=tidal-player.service
+Wants=tidal-player.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/you/.cargo/bin/tidal-player playlist update <uuid> --all
+```
+
+以及 `~/.config/systemd/user/tidal-player-tracking.timer`：
+
+```ini
+[Unit]
+Description=Update the tracking playlist every day
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now tidal-player-tracking.timer
+```
+
+把 `<uuid>` 換成播放清單的 UUID，路徑換成 `tidal-player` 實際安裝的位置。不要設定 `TimeoutStartSec`：第一次更新可能很久，不該被中途截斷。結束代碼為 1 的執行（有藝人載入失敗、沒有播放器）會出現在 `systemctl --user status tidal-player-tracking.service` 和 journal 裡。沒找到新曲目時一次執行什麼都不寫入，所以只指定在意的藝人（`update <uuid> 5003258 --all`）可以讓每次執行都很短。
 
 <a id="the-log"></a>
 ## 記錄

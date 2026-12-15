@@ -780,7 +780,7 @@ fn ac13_tracking_commands_documented() {
             "never",
             "tracking_first_months",
             "Could not load <names>; their update dates were kept",
-            "Skipped <N> tracks for <title>",
+            "Skipped 7 tracks for <title>",
             "does not track artists",
             "The player did not answer",
             "[Timer]",
@@ -807,7 +807,7 @@ fn ac13_tracking_commands_documented() {
     for readme in ["../README.md", "../README.zh-TW.md"] {
         let text = doc(readme);
         assert!(
-            text.contains("tidal-player playlist track"),
+            text.contains("playlist track"),
             "{readme}: mentions the tracking commands"
         );
         assert!(

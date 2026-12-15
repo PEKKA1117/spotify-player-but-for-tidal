@@ -140,7 +140,7 @@ The daemon is also an MPRIS media player on your session bus: GNOME's and KDE's 
 | Command | Does | Prints |
 |---|---|---|
 | `list`, `list --json` | list your playlists and the ones you follow | one line each, or a JSON array |
-| `new NAME [-d DESCRIPTION] [--public]` | create a playlist, private unless `--public` | its UUID |
+| `new NAME [-d DESCRIPTION] [--public] [--track ARTIST]…` | create a playlist, private unless `--public`; with `--track`, one that [tracks those artists](#tracking-artists) | its UUID |
 | `edit PLAYLIST [--name NAME] [--description TEXT] [--public \| --private]` | change what you give; `--description ""` clears the description | nothing |
 | `delete PLAYLIST [--yes]` | delete a playlist | nothing |
 | `fork PLAYLIST [--name NAME]` | copy the tracks and description into a new private playlist, named `<title> (copy)` unless you say | its UUID |
@@ -161,6 +161,92 @@ edad2071-060a-4392-870b-4dc9c5c6ac66	followed	25	Linkin Park Essentials
 `fork` and `import` copy tracks only: a playlist's videos stay behind, and stderr says `Skipped 2 videos`. Running `import` twice adds nothing the second time; `--duplicates` adds every track. If adding stops halfway, stderr says how far it got (`Added 300 of 1 234 tracks to <title>: <reason>`), what was added stays, and `fork` still prints the new UUID.
 
 The exit codes are those of [`playback`](#one-shot-commands): 2 for a bad argument, with nothing sent; 1 for no player, the player's error or no answer.
+
+### Tracking artists
+
+One of your own playlists can [track artists](tui.md#artist-tracking-playlists): each tracked artist and the date it was last updated are kept in a block at the end of the playlist's Tidal description, and an update finds what the artists released since. These commands do the same from a shell or a timer, with no TUI. `ARTIST` is an artist's Tidal ID (`5003258`) or its link (`https://tidal.com/artist/5003258`); a bare number is an artist here. `track` and `update` work on your own playlists only (`<title> is not your playlist`).
+
+| Command | Does | Prints |
+|---|---|---|
+| `new NAME [-d DESCRIPTION] [--public] [--track ARTIST]…` | create a playlist that tracks these artists | its UUID |
+| `track PLAYLIST [--json]` | show what the playlist tracks | one line per artist, below |
+| `track PLAYLIST ARTIST…` | track these artists too; a playlist not tracking starts | nothing |
+| `track PLAYLIST --remove ARTIST…` | stop tracking these artists | nothing |
+| `track PLAYLIST --stop [--yes]` | stop tracking; the update dates are forgotten | nothing |
+| `update PLAYLIST [ARTIST…] --list [--json] [--from-start]` | list the new tracks; adds nothing | the tracks, below |
+| `update PLAYLIST [ARTIST…] --all [--from-start]` | add every new track and move the artists' update dates | `Added 7 tracks to <title>` |
+| `update PLAYLIST [ARTIST…] --skip [--from-start]` | add nothing and move the artists' update dates | `Skipped 7 tracks for <title>` |
+
+`track PLAYLIST` prints one line per tracked artist, separated by tabs: its ID, the date it was last updated (`YYYY-MM-DD`, or `never` before its first update) and its name. `--json` prints `{"artists": [{"id": 5003258, "name": "TryHardNinja", "since": "2026-12-08"}, {"id": 9320271, "name": "Nico Collins", "since": null}]}`. A playlist that does not track artists prints nothing and exits 1 with `<title> does not track artists`, so `if tidal-player playlist track … >/dev/null` tells the two apart:
+
+```
+$ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
+5003258	2026-12-08	TryHardNinja
+9320271	never	Nico Collins
+```
+
+Every artist you add starts at `never`. Adding an artist that is already tracked (it keeps its date), removing one that is not, and stopping a playlist that does not track are not errors: they say so on stderr and exit 0, so a script can repeat them. `new --track` reads each artist's name first and creates nothing if one cannot be found (`Artist 123 was not found`, exit 1). `--stop` asks `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)` on a terminal; without one, `--yes` is required (exit 2 otherwise). At most 50 artists are tracked, and the description (your text and the block) at most 4000 characters: over either, the command stops with nothing sent.
+
+#### Updating
+
+`update` needs exactly one of `--all`, `--skip` and `--list`, so a typo cannot add tracks or move dates. It looks for what the artists released since each one's own update date, without the tracks the playlist already has and the versions you hide. An artist at `never` is read whole, its entire catalogue, unless the player's `tracking_first_months` ([settings](config.md)) caps it to the last months. `--from-start` reads every chosen artist as if it were at `never`, for this update only.
+
+By default every tracked artist is updated. Name some `ARTIST`s after the playlist to update only those; the others are not read and keep their dates. An artist the playlist does not track stops the command before anything is sent (`<title> does not track artist 123`, exit 1).
+
+- `--list` writes nothing and prints one line per new track, newest release first: the release date, the track ID, its artists and its title; `--json` prints them as an array. stderr ends with `<N> new tracks for <title> since <date>`, or `in all releases` instead of a date when an artist was read whole (`No new tracks for <title> …` when there are none):
+
+  ```
+  $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
+  2026-11-28	512345678	TryHardNinja, Nico Collins	Fight Song (Remix)
+  2026-11-14	498765432	TryHardNinja	Night Shift
+  ```
+
+- `--all` adds those tracks to the playlist, then moves the update date of every artist that was read to the day the player looked
+- `--skip` adds nothing and moves the dates the same way, for when you have seen the new tracks and do not want them
+
+With no new tracks, `--all` and `--skip` write nothing and no date moves, so the next update reads the same range again. An add that fails stops with `Added N of M tracks to <title>: <reason>`, the dates are not moved and the exit code is 1; the next update offers the rest again.
+
+When some artists cannot be loaded, the others still count: their tracks are added (`--all`) and their dates move, but **the failed artists keep theirs**, so the next update reads their days again. stderr says `Could not load <names>; their update dates were kept` and the exit code is 1, so a timer shows the failure; with `--list` the tracks are printed and the names are on stderr, also exit 1. When every artist fails, or the playlist cannot be loaded, it is the player's error, exit 1, with nothing written.
+
+A first update of many artists from `never` can take minutes. On a terminal, stderr shows `Looking for new tracks for <title>…` and how many releases are done, rewritten in place; without one (a script, a timer) nothing is shown until the outcome, so a log holds only that. The command keeps waiting as long as the player reports progress and gives up after 2 minutes of silence (`The player did not answer`, exit 1, nothing written).
+
+`edit --description` on a tracking playlist changes your text only and keeps the tracking block (`--description ""` clears just your text); `fork` copies your text only, so the copy does not track. `list --json` gains a `tracking` object (the same as `track --json`, or `null`) for each playlist.
+
+#### Updating on a schedule
+
+The player does not update on its own, but a systemd user timer can run `update --all`. It needs the player running, so use [the daemon under systemd](#running-the-daemon-under-systemd). Use one unit pair per playlist: two updates of one playlist at the same time can add the same tracks twice. `~/.config/systemd/user/tidal-player-tracking.service`:
+
+```ini
+[Unit]
+Description=Add new tracks of the artists a playlist tracks
+After=tidal-player.service
+Wants=tidal-player.service
+
+[Service]
+Type=oneshot
+ExecStart=/home/you/.cargo/bin/tidal-player playlist update <uuid> --all
+```
+
+and `~/.config/systemd/user/tidal-player-tracking.timer`:
+
+```ini
+[Unit]
+Description=Update the tracking playlist every day
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now tidal-player-tracking.timer
+```
+
+Replace `<uuid>` with the playlist's UUID and the path with where `tidal-player` is installed. Leave `TimeoutStartSec` alone: a long first update must not be cut off. A run that exits 1 (a failed artist, no player) shows in `systemctl --user status tidal-player-tracking.service` and the journal. When a run finds nothing new it writes nothing, so naming only the artists that matter (`update <uuid> 5003258 --all`) keeps each run short.
 
 <a id="the-log"></a>
 ## The log
