@@ -3,7 +3,7 @@
 <a id="0033--artist-tracking-commands"></a>
 # 0033 — 藝人追蹤指令
 
-- **狀態**：approved（2026-12-16；使用者接受本次修訂，決策 12 與 TUI 相同）；draft 2026-12-16（依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09
+- **狀態**：approved（2026-12-16；使用者接受本次修訂，決策 12 與 TUI 相同）；draft 2026-12-16（依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09；amended 2026-12-16（AC5：沒有終端機時移除每一位藝人的結束碼為 1，因為要先讀取標頭）
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)
 - **相依於**：0023（implemented：`tidal-player playlist`、它的 `Session`、結束碼與 `delete` 的問題）、0032（implemented：藝人追蹤播放清單、`tracking::parse`/`user_text`/`render`、上限）、0034（implemented：每位藝人一個 since、`Tracking::advanced`、帶有選定藝人的 `ArtistUpdates`、`Updates.range_start`、`ServerMessage::LibraryProgress`、播放器的節流）
@@ -65,7 +65,7 @@ $ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
 每個指令一次 `EditPlaylist`（只有描述），依先讀取的播放清單標頭而定：
 
 - **加入**（`track PLAYLIST ARTIST…`）：已經追蹤的藝人略過，並在 stderr 印出 `<title> already tracks <name>`，保留它們的 since；其他藝人讀取名稱（與 `new --track` 相同），依給定的順序以 `never` 附加。沒有追蹤的播放清單在 `tracking::user_text` 之後得到新的區塊，所以損壞的區塊（包括 0032 的形式）會被取代（0032 AC7），它的藝人不會被帶過來。沒有新的可加入時什麼都不送出，結束碼 0
-- **移除**（`--remove ARTIST…`）：依 ID，不讀取名稱；沒有追蹤的 ID 會被註記（`<title> does not track artist 123`），不算錯誤。其餘的藝人維持順序與 since。移除所有被追蹤的藝人就是 `--stop`，連同它的問題。在沒有追蹤的播放清單上：`<title> does not track artists`，結束碼 1，什麼都不送出
+- **移除**（`--remove ARTIST…`）：依 ID，不讀取名稱；沒有追蹤的 ID 會被註記（`<title> does not track artist 123`），不算錯誤。其餘的藝人維持順序與 since。移除所有被追蹤的藝人就是 `--stop`，在終端機上連同它的問題；沒有終端機時以結束碼 1 結束，訊息為 `Use --stop --yes to stop tracking without a terminal`，不寫入任何東西（標頭已經讀過，所以不是使用錯誤）。在沒有追蹤的播放清單上：`<title> does not track artists`，結束碼 1，什麼都不送出
 - **停止**（`--stop`）：在終端機上於 stderr 詢問 `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)`；`y` 只寫入使用者的文字，其他任何回答都以結束碼 0 結束且什麼都不送出。`--yes` 不詢問；stdin 沒有終端機又沒有 `--yes` 時，在送出任何東西之前以結束碼 2 結束，並印出 `Use --yes to stop tracking without a terminal`。沒有追蹤的播放清單：什麼都不送出，在 stderr 印出 `<title> does not track artists`，結束碼 0
 - **上限**：與 `new --track` 相同，在寫入之前檢查
 
@@ -116,7 +116,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - **AC2** — `new --track`：在 `CreatePlaylist` 之前讀取每位藝人的頁面，`CreatePlaylist` 帶有 `render(-d text, the artists in order, each at never)`；無法讀取的藝人不送出 `CreatePlaylist` 且結束碼 1；51 位藝人或超過 4000 個字元的描述以結束碼 1 結束，帶 0032 的訊息且什麼都不送出；`--public` 同 0023 AC3
 - **AC3** — `track PLAYLIST`：追蹤中的播放清單印出各行與 `--json`（日期與 `never` / `null`）；沒有追蹤、損壞與 0032 的形式都以結束碼 1 結束並印出 `<title> does not track artists`，stdout 什麼都不印；收藏（追蹤）的播放清單是 0023 的 not-your-playlist
 - **AC4** — 加入（表格）：沒有追蹤的播放清單在使用者的文字之後得到區塊，每位藝人都是 `never`（損壞的區塊，包括 0032 的形式，被取代）；追蹤中的播放清單把新的藝人以 `never` 附加，並保留其他藝人的 since；已經追蹤的會被註記且不讀取它們的頁面；全部都已追蹤則什麼都不送出，結束碼 0；一次 `EditPlaylist` 且只有 `description`；超過上限就什麼都不送出
-- **AC5** — 移除與停止（表格）：`--remove` 保留其他藝人的順序與 since，註記沒有追蹤的 ID；移除全部就是 `--stop`；帶 `--yes` 的 `--stop` 只寫入使用者的文字；在終端機上 `y` 寫入，其他回答什麼都不送出（結束碼 0）；沒有終端機又沒有 `--yes`，在送出任何東西之前結束碼 2；在沒有追蹤的播放清單上 `--remove` 是結束碼 1 且什麼都不送出，`--stop` 則是結束碼 0 且什麼都不送出
+- **AC5** — 移除與停止（表格）：`--remove` 保留其他藝人的順序與 since，註記沒有追蹤的 ID；移除全部就是 `--stop`，在終端機上連同它的問題，沒有終端機時結束碼 1（`Use --stop --yes to stop tracking without a terminal`）且不寫入任何東西；帶 `--yes` 的 `--stop` 只寫入使用者的文字；在終端機上 `y` 寫入，其他回答什麼都不送出（結束碼 0）；沒有終端機又沒有 `--yes` 時，`--stop` 在送出任何東西之前結束碼 2；在沒有追蹤的播放清單上 `--remove` 是結束碼 1 且什麼都不送出，`--stop` 則是結束碼 0 且什麼都不送出
 - **AC6** — `update --list` 與請求（表格）：讀取標頭，不是自己的或沒有追蹤的播放清單被拒絕；`ArtistUpdates` 帶有 UUID 與依區塊順序的選定藝人及它們的 since（沒有給定時是所有藝人；否則只有給定的；有 `--from-start` 時每位都是 `never`）；沒有追蹤的 `ARTIST` 不送出更新且結束碼 1；各行與 `--json` 依回答的順序；stderr 的摘要，包括日期範圍與 `in all releases`；沒有新曲目；不寫入任何東西
 - **AC7** — `update --all`（表格）：依順序、帶 `allow_duplicates` 的 100 首 `AddToPlaylist` 批次；然後讀取標頭並以一次 `EditPlaylist`，其描述是區塊的當前內容經過 `advanced`：讀取過的藝人是取得日期，沒有被選定的藝人與期間新加入的藝人不變，被移除的藝人消失；`Added <N> tracks to <title>`；沒有新曲目時更新之後不送出任何東西，結束碼 0；區塊在第二次讀取時消失則不送出 `EditPlaylist`；加入失敗不送出 `EditPlaylist`（結束碼 1）；`EditPlaylist` 失敗給出它的訊息（結束碼 1）
 - **AC8** — `update --skip`（表格）：沒有 `AddToPlaylist`；讀取標頭並一次 `EditPlaylist`，同 AC7；`Skipped <N> tracks for <title>`；沒有新曲目時更新之後不送出任何東西；區塊消失；`EditPlaylist` 失敗給出 `The update date of <title> was not saved`（結束碼 1）
@@ -229,3 +229,16 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 - 防止同一個播放清單同時兩次更新的鎖
 - 從 CLI 取消更新（0034 的不在範圍內）；CLI 放棄時不會通知播放器
 - 播放器依自己的排程更新（0032 的不在範圍內）
+
+<a id="implementation-notes"></a>
+## 實作備註
+
+規格沒有說明之處所做的選擇：
+
+- **引數**：`--remove` 自己帶藝人（`--remove ARTIST…`），與加入用的位置引數 `ARTIST…` 分開，所以 `track PLAYLIST 1 --remove 2` 會被拒絕（`Give the artists to remove after --remove, not before it`）；`PLAYLIST` 要放在 `--remove` 之前，否則會被它當成藝人。規格沒有寫明文字的使用錯誤如下：`--stop takes no artists`、`--remove and --stop cannot be used together`、`--remove needs at least one artist`、`--json only shows the state: it cannot be used with a change`、`--yes only goes with --stop`、`--json only goes with --list`
+- **限制**盡早檢查：藝人數量與使用者文字加上提示行（即不含藝人的 `render`，對照 4000 個字元）在讀取任何頁面之前檢查，完整的描述則在知道名稱之後檢查
+- **同一種結果的幾則訊息**：沒有新曲目且有藝人失敗時，每種模式都說 `No new tracks for <title> <range>; could not load <names>`（結束碼 1），`--list` 先印出它（空的）輸出。`--list` 有候選曲目又有失敗的藝人時，以 `Could not load <names>` 結尾（沒有「dates kept」：它不寫入任何東西）。數量寫成 `1 track`／`2 tracks` 與 `1 new track`／`2 new tracks`
+- **移動日期**時，除了 `EditPlaylist` 失敗之外，第二次讀取標頭失敗，或重寫後的區塊會超過 4000 個字元（日期比 `never` 長），也都回報「未儲存」（結束碼 1，用 `--all` 或 `--skip` 的訊息）。`--all` 的 `Added <N> tracks to <title>` 要等日期儲存後才寫到 stdout
+- **進度**：`\r<text>\x1b[K` 就地改寫該行，`\r\x1b[K` 清除它，錯誤之前也會清除；別的 `id` 的回報會被略過，等待時的其他訊息也一樣
+- **JSON**：`--list --json` 的 `album` 是專輯標題；`track --json` 是一行。`list --json` 的 `tracking` 對收藏（追蹤）的播放清單一律為 `null`，不論其描述是什麼
+- **接縫**：`execute` 接收 `Timing { reply, idle }`（`run` 用 `REPLY_TIMEOUT` 與 `UPDATE_IDLE`，測試用短的值）以及 stderr 是否為終端機；`Plan::New` 多了 `track`，`Plan` 多了 `Track` 與 `Update`
