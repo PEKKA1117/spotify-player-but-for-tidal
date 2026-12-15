@@ -186,7 +186,7 @@ edad2071-060a-4392-870b-4dc9c5c6ac66	followed	25	Linkin Park Essentials
 | `update PLAYLIST [ARTIST…] --all [--from-start]` | 加入每一首新曲目，並移動藝人的更新日期 | `Added 7 tracks to <title>` |
 | `update PLAYLIST [ARTIST…] --skip [--from-start]` | 不加入任何曲目，只移動藝人的更新日期 | `Skipped 7 tracks for <title>` |
 
-`track PLAYLIST` 為每位被追蹤的藝人印出一行，以 tab 分隔：它的 ID、上次更新的日期（`YYYY-MM-DD`，第一次更新之前是 `never`）和它的名稱。`--json` 會印出 `{"artists": [{"id": 5003258, "name": "TryHardNinja", "since": "2026-12-08"}, {"id": 9320271, "name": "Nico Collins", "since": null}]}`。沒有追蹤藝人的播放清單什麼都不印，並以 `<title> does not track artists` 結束、結束代碼為 1，所以 `if tidal-player playlist track … >/dev/null` 能分辨兩種情況：
+`track PLAYLIST` 為每位被追蹤的藝人印出一行，以 tab 分隔：它的 ID、上次更新的日期（`YYYY-MM-DD`，第一次更新之前是 `never`）和它的名稱，照區塊裡記錄的寫法（其中的 tab 與換行會印成空格）。`--json` 會印出 `{"artists": [{"id": 5003258, "name": "TryHardNinja", "since": "2026-12-08"}, {"id": 9320271, "name": "Nico Collins", "since": null}]}`。沒有追蹤藝人的播放清單什麼都不印，並以 `<title> does not track artists` 結束、結束代碼為 1，所以 `if tidal-player playlist track … >/dev/null` 能分辨兩種情況：
 
 ```
 $ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
@@ -194,7 +194,7 @@ $ tidal-player playlist track a5f9389f-ab20-4d4a-937a-a21ec2559abb
 9320271	never	Nico Collins
 ```
 
-你加入的每位藝人都從 `never` 開始。加入已被追蹤的藝人（它保留原本的日期）、移除沒被追蹤的藝人、停止沒有在追蹤的播放清單都不算錯誤：stderr 會說明，結束代碼為 0，所以腳本可以重複執行。`new --track` 會先讀取每位藝人的名稱，只要有一位找不到就什麼都不建立（`Artist 123 was not found`，結束代碼 1）。`--stop` 在終端機上會先詢問 `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)`；沒有終端機時一定要加 `--yes`（否則結束代碼為 2）。移除所有被追蹤的藝人等同 `--stop`：同樣會詢問，沒有終端機時需要 `--yes`。對沒有追蹤藝人的播放清單用 `--remove`，會以 `<title> does not track artists` 結束、結束代碼為 1，且什麼都不會送出。最多追蹤 50 位藝人，描述（你的文字加上區塊）最多 4000 個字元：超過任何一項，指令就會停止，什麼都不會送出，結束代碼為 1，並顯示 `Too many artists to track in <title> (at most 50)` 或 `The description of <title> would be too long`。
+你加入的每位藝人都從 `never` 開始。加入已被追蹤的藝人（它保留原本的日期）、移除沒被追蹤的藝人、停止沒有在追蹤的播放清單都不算錯誤：stderr 會說明，結束代碼為 0，所以腳本可以重複執行。`new --track` 會先讀取每位藝人的名稱，只要有一位找不到就什麼都不建立（`Artist 123 was not found`，結束代碼 1）。`--stop` 在終端機上會先詢問 `Stop tracking artists in <title>? Its update dates are forgotten. (y/n)`；沒有終端機時一定要加 `--yes`（否則結束代碼為 2）。移除所有被追蹤的藝人等同 `--stop`：在終端機上同樣會詢問，沒有終端機時則以結束代碼 2 結束，什麼都不會送出；這時請改用 `track PLAYLIST --stop --yes`。對沒有追蹤藝人的播放清單用 `--remove`，會以 `<title> does not track artists` 結束、結束代碼為 1，且什麼都不會送出。最多追蹤 50 位藝人，描述（你的文字加上區塊）最多 4000 個字元：超過任何一項，指令就會停止，什麼都不會送出，結束代碼為 1，並顯示 `Too many artists to track in <title> (at most 50)` 或 `The description of <title> would be too long`。
 
 <a id="updating"></a>
 #### 更新
