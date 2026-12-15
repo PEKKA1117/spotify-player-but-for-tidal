@@ -132,8 +132,10 @@ impl Pacer {
                 return Ok(response);
             }
             refusals += 1;
-            let Some(wait) = wait_for(&self.config, refusals, response.header("retry-after"))
-            else {
+            let retry_after = response.header("retry-after");
+            let wait = wait_for(&self.config, refusals, retry_after);
+            tracing::debug!(refusals, ?retry_after, ?wait, "rate limited (429)");
+            let Some(wait) = wait else {
                 return Ok(response);
             };
             let until = self.clock.now() + wait;
