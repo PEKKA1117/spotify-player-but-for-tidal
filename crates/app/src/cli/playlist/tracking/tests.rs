@@ -1488,6 +1488,16 @@ fn ac11_tracking_aware() {
     let rows = [
         ("tracking", base(), "Words"),
         ("not tracking", "Words".to_owned(), "Words"),
+        (
+            "a broken block",
+            format!("Words\n\n{}\nartist: nope", notice()),
+            "Words",
+        ),
+        (
+            "0032's form",
+            format!("Words\n\n{}\nsince: 2026-12-01\nartist: 777 Old", notice()),
+            "Words",
+        ),
     ];
     for (what, description, copied) in rows {
         let mut player = with_description(&description);
