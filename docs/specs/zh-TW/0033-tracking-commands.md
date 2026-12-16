@@ -3,7 +3,7 @@
 <a id="0033--artist-tracking-commands"></a>
 # 0033 — 藝人追蹤指令
 
-- **狀態**：approved（2026-12-16；使用者接受本次修訂，決策 12 與 TUI 相同）；draft 2026-12-16（依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09；amended 2026-12-16（AC5：沒有終端機時移除每一位藝人的結束碼為 1，因為要先讀取標頭）
+- **狀態**：implemented（2026-12-16）；approved 2026-12-16（使用者接受本次修訂，決策 12 與 TUI 相同）；draft 2026-12-16（依 0034 決策 12 的要求修訂）；approved 2026-12-09（針對 0032；使用者照提案接受決策 4–7）；draft 2026-12-09；amended 2026-12-16（AC5：沒有終端機時移除每一位藝人的結束碼為 1，因為要先讀取標頭）
 - **負責人**：tech-lead（主要工作階段）
 - **Issue**：[#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)
 - **相依於**：0023（implemented：`tidal-player playlist`、它的 `Session`、結束碼與 `delete` 的問題）、0032（implemented：藝人追蹤播放清單、`tracking::parse`/`user_text`/`render`、上限）、0034（implemented：每位藝人一個 since、`Tracking::advanced`、帶有選定藝人的 `ArtistUpdates`、`Updates.range_start`、`ServerMessage::LibraryProgress`、播放器的節流）
@@ -191,7 +191,7 @@ $ tidal-player playlist update a5f9389f-ab20-4d4a-937a-a21ec2559abb --list
 
 假設：
 
-- A1：沒有更新在工作時會 2 分鐘沒有任何回報。回報隨著發行項目被找到與讀完而到來；最長的安靜時段是一連串 `429` 等待（每次最多 30 秒，重試三次），而且那些請求沒有讓任何發行項目讀完，0034 的試用從未遇到。在手動檢查時確認（對所有藝人 `--skip` 並計時）；若靜默接近它，就提高 `UPDATE_IDLE`
+- A1：沒有更新在工作時會 2 分鐘沒有任何回報。回報隨著發行項目被找到與讀完而到來；最長的安靜時段是一連串 `429` 等待（每次最多 30 秒，重試三次），而且那些請求沒有讓任何發行項目讀完，0034 的試用從未遇到。在手動檢查時確認（對所有藝人 `--skip` 並計時）；若靜默接近它，就提高 `UPDATE_IDLE`。2026-12-16 確認成立：對兩位藝人 `--skip`，75 秒處理 325 首曲目；一位藝人從頭讀取，66 秒讀完 250 個發行項目，進度變化之間最長 1.3 秒（日誌為 info 等級，所以沒有計算 `429`）
 - A2：只為了名稱而讀取藝人的頁面，對一個指令來說夠便宜（TUI 把它當作頁面開啟約一秒）；不需要更輕的請求
 
 <a id="decisions"></a>

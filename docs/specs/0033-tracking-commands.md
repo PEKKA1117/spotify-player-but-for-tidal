@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0033-tracking-commands.md)
 
-- **Status**: approved (2026-12-16; the user accepted the revision, decision 12 as the TUI); draft 2026-12-16 (revised to 0034, as 0034's decision 12 asks); approved 2026-12-09 against 0032 (the user accepted decisions 4–7 as proposed); draft 2026-12-09; amended 2026-12-16 (AC5: removing every artist with no terminal exits 1, the header being read first)
+- **Status**: implemented (2026-12-16); approved 2026-12-16 (the user accepted the revision, decision 12 as the TUI); draft 2026-12-16 (revised to 0034, as 0034's decision 12 asks); approved 2026-12-09 against 0032 (the user accepted decisions 4–7 as proposed); draft 2026-12-09; amended 2026-12-16 (AC5: removing every artist with no terminal exits 1, the header being read first)
 - **Owner**: tech-lead (primary session)
 - **Issue**: [#126](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/126)
 - **Depends on**: 0023 (implemented: `tidal-player playlist`, its `Session`, exit codes and `delete`'s question), 0032 (implemented: artist-tracking playlists, `tracking::parse`/`user_text`/`render`, the limits), 0034 (implemented: one since per artist, `Tracking::advanced`, `ArtistUpdates` with the chosen artists, `Updates.range_start`, `ServerMessage::LibraryProgress`, the player's pacing)
@@ -177,7 +177,7 @@ Facts, from the code (2026-12-16, `master` at `05792d7`, v1.5.8):
 
 Assumed:
 
-- A1: no update goes 2 minutes without a report while it is working. Reports come as releases are found and read; the longest quiet stretch is a chain of `429` waits (at most 30 s each, three retries) on requests that finish no release, which 0034's run never saw. Checked at the hands-on run (`--skip` on all artists, timed); `UPDATE_IDLE` is raised if a silence comes near it
+- A1: no update goes 2 minutes without a report while it is working. Reports come as releases are found and read; the longest quiet stretch is a chain of `429` waits (at most 30 s each, three retries) on requests that finish no release, which 0034's run never saw. Checked at the hands-on run (`--skip` on all artists, timed); `UPDATE_IDLE` is raised if a silence comes near it. Held on 2026-12-16: `--skip` on two artists, 325 tracks in 75 s; one artist from the start, 250 releases in 66 s with at most 1.3 s between progress changes (the log was at info level, so `429`s were not counted)
 - A2: reading an artist's page only for its name is cheap enough for a command (the TUI opens it as a page in about a second); no lighter request is needed
 
 ## Decisions
