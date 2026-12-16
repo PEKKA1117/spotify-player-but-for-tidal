@@ -154,6 +154,16 @@
 | skip (the `a/s/n` question's `s`) | 略過 |
 | progress (`LibraryProgress`) | 進度 |
 | callback | 回呼 |
+| block (0034's form, no "state") | 區塊 |
+| from the start (`--from-start`) | 從頭 |
+| chosen artists (of an update) | 選定的藝人 |
+| read artists (asked and not failed) | 讀取過的藝人 |
+| move (an artist's date) | 移動（日期） |
+| progress report / progress line | 回報／進度行 |
+| silence, goes quiet (no message for `UPDATE_IDLE`) | 靜默 |
+| rewritten in place (a terminal line) | 就地改寫 |
+| timer (systemd) | 計時器 |
+| no-op | 沒有作用的操作 |
 
 ## 臺式用法（不要用左欄）
 

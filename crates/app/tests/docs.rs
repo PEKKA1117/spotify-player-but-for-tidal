@@ -756,3 +756,90 @@ fn ac13_tracking_ranges_documented() {
         );
     }
 }
+
+/// Spec 0033 AC13: `docs/daemon.md` documents the tracking commands, the
+/// per-artist dates, `--list`, `--all`, `--skip`, `--from-start`, choosing
+/// artists, exit 1 on failed artists and a systemd timer; the README
+/// mentions them; the zh-TW copies match; 0032 and 0034 point at 0033.
+#[test]
+fn ac13_tracking_commands_documented() {
+    for name in ["daemon.md", "zh-TW/daemon.md"] {
+        let daemon = doc(name);
+        for needed in [
+            "new NAME [-d DESCRIPTION] [--public] [--track ARTIST]…",
+            "track PLAYLIST [--json]",
+            "track PLAYLIST ARTIST…",
+            "track PLAYLIST --remove ARTIST…",
+            "track PLAYLIST --stop [--yes]",
+            "update PLAYLIST [ARTIST…] --list",
+            "update PLAYLIST [ARTIST…] --all",
+            "update PLAYLIST [ARTIST…] --skip",
+            "--from-start",
+            "5003258\t2026-12-08\tTryHardNinja",
+            "9320271\tnever\tNico Collins",
+            "never",
+            "tracking_first_months",
+            "Could not load <names>; their update dates were kept",
+            "Skipped 7 tracks for <title>",
+            "does not track artists",
+            "The player did not answer",
+            "does not track artist ",
+            "Type=oneshot",
+            "[Timer]",
+            "OnCalendar=",
+            "WantedBy=timers.target",
+            "tidal-player playlist update <uuid> --all",
+        ] {
+            assert!(daemon.contains(needed), "docs/{name}: {needed}");
+        }
+        let zh = name.starts_with("zh-TW");
+        let heading = if zh {
+            "<a id=\"tracking-artists\"></a>"
+        } else {
+            "### Tracking artists"
+        };
+        assert!(daemon.contains(heading), "docs/{name}: {heading}");
+        let idle = if zh { "2 分鐘" } else { "2 minutes" };
+        assert!(daemon.contains(idle), "docs/{name}: the idle wait {idle}");
+        assert!(
+            !daemon.contains("TimeoutStartSec=") && !daemon.contains("TimeoutStartSec ="),
+            "docs/{name}: the timer example sets no TimeoutStartSec"
+        );
+        if zh {
+            for anchor in ["updating", "updating-on-a-schedule"] {
+                let a = format!("<a id=\"{anchor}\"></a>");
+                assert!(daemon.contains(&a), "docs/{name}: {a}");
+            }
+        }
+        assert!(
+            !daemon.contains("--dry-run"),
+            "docs/{name}: --dry-run is the earlier draft's --list"
+        );
+        assert!(
+            daemon.contains("tui.md#artist-tracking-playlists"),
+            "docs/{name}: links the TUI side"
+        );
+    }
+    for readme in ["../README.md", "../README.zh-TW.md"] {
+        let text = doc(readme);
+        assert!(
+            text.contains("`playlist track`"),
+            "{readme}: mentions the tracking commands"
+        );
+        assert!(
+            text.contains("`playlist update`"),
+            "{readme}: mentions update"
+        );
+    }
+    for spec in [
+        "specs/0032-artist-tracking.md",
+        "specs/zh-TW/0032-artist-tracking.md",
+        "specs/0034-tracking-ranges.md",
+        "specs/zh-TW/0034-tracking-ranges.md",
+    ] {
+        assert!(
+            doc(spec).contains("0033-tracking-commands.md"),
+            "docs/{spec}: points to 0033"
+        );
+    }
+}

@@ -4559,7 +4559,7 @@ dependencies = [
 
 [[package]]
 name = "tidal-player"
-version = "1.5.8"
+version = "1.5.9"
 dependencies = [
  "age",
  "anyhow",

@@ -1515,6 +1515,33 @@ fn ac10_playlist_exit_codes() {
     );
 }
 
+/// Spec 0033 AC12: `playlist track` and `update` exit as the other
+/// `playlist` commands: a bad argument 2 with nothing sent, no player 1.
+#[test]
+fn ac12_tracking_exit_codes() {
+    const UUID: &str = "11111111-1111-4111-8111-111111111111";
+    let machine = Machine::new();
+    let (code, stdout, stderr) = machine.run_client(&["playlist", "track", "5003258", "x"]);
+    assert_eq!((code, stdout.as_str()), (Some(2), ""), "{stderr}");
+    assert_eq!(stderr, "Not a playlist: 5003258\n");
+    let (code, stdout, stderr) = machine.run_client(&["playlist", "update", UUID]);
+    assert_eq!((code, stdout.as_str()), (Some(2), ""), "{stderr}");
+    assert_eq!(
+        stderr,
+        "Give --all to add the new tracks, --skip to skip them or --list to list them\n"
+    );
+    for args in [
+        vec!["playlist", "track", UUID],
+        vec!["playlist", "update", UUID, "--list"],
+    ] {
+        assert_eq!(
+            machine.run_client(&args),
+            (Some(1), String::new(), format!("{NO_PLAYER}\n")),
+            "{args:?}"
+        );
+    }
+}
+
 /// Spec 0027 AC12: against a daemon started with a state directory, an
 /// attached client's `Logs` request is answered with the daemon's lines;
 /// `tidal-player.log` exists with mode 0600 and holds them; the daemon's

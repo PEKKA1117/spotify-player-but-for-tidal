@@ -241,7 +241,7 @@ Proposed by this draft and accepted as proposed by the user on 2026-12-08:
 
 ## Out of scope
 
-- The CLI (`playlist create` / `track` / `update`): #126
+- The CLI (`playlist create` / `track` / `update`): #126, [0033](0033-tracking-commands.md)
 - Updating on a schedule or in the background, and telling the user that new tracks exist without an update
 - Tracking artists in followed playlists or in *Collected Tracks*
 - Remembering tracks that were shown and not picked (decision 3)

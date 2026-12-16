@@ -261,7 +261,7 @@ artist: 9320271 Nico Collins
 <a id="out-of-scope"></a>
 ## 不在範圍內
 
-- CLI（`playlist create` / `track` / `update`）：#126
+- CLI（`playlist create` / `track` / `update`）：#126，見 [0033](0033-tracking-commands.md)
 - 依排程或在背景更新，以及在沒有更新的情況下告訴使用者有新曲目
 - 在收藏（追蹤）的播放清單或 *Collected Tracks* 中追蹤藝人
 - 記住顯示了但沒有挑選的曲目（決策 3）
