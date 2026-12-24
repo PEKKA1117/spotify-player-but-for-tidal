@@ -7,18 +7,18 @@ use std::time::Duration;
 use clap::Parser;
 use tidal_player_core::library::{
     LibraryRequest, LibraryResponse, ListItems, ListPage, ListRef, PageData, PageRequest,
-    PlaylistSummary,
+    PlaylistSummary, Updates,
 };
 use tidal_player_core::protocol::{ClientMessage, ServerMessage};
-use tidal_player_core::{Track, TrackId};
+use tidal_player_core::{ArtistRef, Track, TrackId};
 
 use super::*;
 use crate::ipc::client::RecvError;
 
-const MINE: &str = "11111111-1111-4111-8111-111111111111";
-const OTHER: &str = "22222222-2222-4222-8222-222222222222";
-const THEIRS: &str = "33333333-3333-4333-8333-333333333333";
-const NEW: &str = "99999999-9999-4999-8999-999999999999";
+pub(super) const MINE: &str = "11111111-1111-4111-8111-111111111111";
+pub(super) const OTHER: &str = "22222222-2222-4222-8222-222222222222";
+pub(super) const THEIRS: &str = "33333333-3333-4333-8333-333333333333";
+pub(super) const NEW: &str = "99999999-9999-4999-8999-999999999999";
 
 #[derive(Parser)]
 struct Args {
@@ -31,11 +31,11 @@ fn parse(args: &[&str]) -> Result<PlaylistCommand, clap::Error> {
     Args::try_parse_from(line).map(|a| a.command)
 }
 
-fn planned(args: &[&str]) -> Plan {
+pub(super) fn planned(args: &[&str]) -> Plan {
     plan(&parse(args).expect("parses")).expect("a plan")
 }
 
-fn track(id: u64) -> Track {
+pub(super) fn track(id: u64) -> Track {
     Track {
         id: TrackId(id),
         title: format!("T{id}"),
@@ -48,7 +48,7 @@ fn track(id: u64) -> Track {
     }
 }
 
-fn summary(uuid: &str, title: &str, own: bool) -> PlaylistSummary {
+pub(super) fn summary(uuid: &str, title: &str, own: bool) -> PlaylistSummary {
     PlaylistSummary {
         uuid: uuid.into(),
         title: title.into(),
@@ -57,6 +57,17 @@ fn summary(uuid: &str, title: &str, own: bool) -> PlaylistSummary {
         own,
         description: None,
         public: false,
+    }
+}
+
+fn empty_page<T>() -> ListPage<T> {
+    ListPage {
+        items: Vec::new(),
+        offset: 0,
+        total: 0,
+        hidden: 0,
+        positions: Vec::new(),
+        added: Vec::new(),
     }
 }
 
@@ -69,18 +80,33 @@ struct Stored {
 
 /// A fake player over a fake library, recording what it is asked.
 #[derive(Default)]
-struct Player {
+pub(super) struct Player {
     playlists: HashMap<String, Stored>,
     order: Vec<String>,
-    sent: Vec<LibraryRequest>,
-    replies: VecDeque<ServerMessage>,
+    pub(super) sent: Vec<LibraryRequest>,
+    /// What `recv` gives next, each after its delay.
+    replies: VecDeque<(Duration, ServerMessage)>,
     /// The nth write (0-based) fails with this message.
-    fail_write: Option<(usize, String)>,
+    pub(super) fail_write: Option<(usize, String)>,
     writes: usize,
+    /// The artists whose pages are known: their names.
+    pub(super) artists: HashMap<u64, String>,
+    /// What an `ArtistUpdates` is answered with.
+    pub(super) updates: Option<Result<Updates, String>>,
+    /// Sent before an update's answer: the delay before it, the `id` it
+    /// carries (`None`: the update's own), `done` and `total`.
+    pub(super) progress: Vec<(Duration, Option<u64>, u32, u32)>,
+    /// An `ArtistUpdates` is never answered.
+    pub(super) silent_update: bool,
+    /// The description a playlist has once an update is asked (somebody
+    /// edited it meanwhile).
+    pub(super) edited_meanwhile: Option<(String, Option<String>)>,
+    /// The timeout of each `recv`.
+    pub(super) timeouts: Vec<Option<Duration>>,
 }
 
 impl Player {
-    fn with(self, summary: PlaylistSummary, ids: &[u64]) -> Self {
+    pub(super) fn with(self, summary: PlaylistSummary, ids: &[u64]) -> Self {
         let total = ids.len() as u32;
         self.with_total(summary, ids, total)
     }
@@ -121,6 +147,29 @@ impl Player {
     fn answer(&mut self, request: &LibraryRequest) -> Result<LibraryResponse, String> {
         use LibraryRequest as R;
         match request {
+            R::Page(PageRequest::Artist(id)) => {
+                let Some(name) = self.artists.get(id) else {
+                    return Err(format!("Artist {id} was not found"));
+                };
+                Ok(LibraryResponse::Page(PageData::Artist {
+                    artist: ArtistRef {
+                        id: *id,
+                        name: name.clone(),
+                    },
+                    top_tracks: empty_page(),
+                    albums: empty_page(),
+                    appears_on: empty_page(),
+                }))
+            }
+            R::ArtistUpdates { .. } => {
+                if let Some((uuid, description)) = self.edited_meanwhile.take() {
+                    self.playlists.get_mut(&uuid).unwrap().summary.description = description;
+                }
+                self.updates
+                    .clone()
+                    .expect("an answer for the update")
+                    .map(LibraryResponse::Updates)
+            }
             R::Page(PageRequest::Playlist(uuid)) => {
                 let Some(stored) = self.playlists.get(uuid) else {
                     return Err(format!("Playlist {uuid} was not found"));
@@ -171,6 +220,16 @@ impl Player {
                     R::CreatePlaylist { title, .. } => {
                         LibraryResponse::Created(summary(NEW, title, true))
                     }
+                    R::EditPlaylist {
+                        uuid,
+                        description: Some(description),
+                        ..
+                    } => {
+                        if let Some(stored) = self.playlists.get_mut(uuid) {
+                            stored.summary.description = Some(description.clone());
+                        }
+                        LibraryResponse::Done
+                    }
                     _ => LibraryResponse::Done,
                 })
             }
@@ -178,10 +237,17 @@ impl Player {
     }
 
     /// The writes sent, reads left out.
-    fn writes_sent(&self) -> Vec<LibraryRequest> {
+    pub(super) fn writes_sent(&self) -> Vec<LibraryRequest> {
         self.sent
             .iter()
-            .filter(|r| !matches!(r, LibraryRequest::Page(_) | LibraryRequest::More { .. }))
+            .filter(|r| {
+                !matches!(
+                    r,
+                    LibraryRequest::Page(_)
+                        | LibraryRequest::More { .. }
+                        | LibraryRequest::ArtistUpdates { .. }
+                )
+            })
             .cloned()
             .collect()
     }
@@ -193,14 +259,35 @@ impl Link for Player {
             panic!("not a library request: {message:?}");
         };
         self.sent.push(request.clone());
+        if matches!(request, LibraryRequest::ArtistUpdates { .. }) {
+            for (delay, other, done, total) in &self.progress {
+                let id = other.unwrap_or(*id);
+                let report = ServerMessage::LibraryProgress {
+                    id,
+                    done: *done,
+                    total: *total,
+                };
+                self.replies.push_back((*delay, report));
+            }
+            if self.silent_update {
+                return Ok(());
+            }
+        }
         let result = self.answer(request);
-        self.replies
-            .push_back(ServerMessage::LibraryReply { id: *id, result });
+        self.replies.push_back((
+            Duration::ZERO,
+            ServerMessage::LibraryReply { id: *id, result },
+        ));
         Ok(())
     }
 
-    fn recv(&mut self, _: Option<Duration>) -> Result<Option<ServerMessage>, RecvError> {
-        Ok(self.replies.pop_front())
+    fn recv(&mut self, timeout: Option<Duration>) -> Result<Option<ServerMessage>, RecvError> {
+        self.timeouts.push(timeout);
+        let Some((delay, message)) = self.replies.pop_front() else {
+            return Ok(None);
+        };
+        std::thread::sleep(delay);
+        Ok(Some(message))
     }
 
     fn close(&mut self) {}
@@ -208,18 +295,36 @@ impl Link for Player {
 
 /// Runs `args`: the exit code, stdout, stderr. `typed`: the terminal.
 fn run_with(player: &mut Player, args: &[&str], typed: Option<&str>) -> (u8, String, String) {
-    let plan = planned(args);
+    run_plan(player, &planned(args), typed, false)
+}
+
+/// Runs `plan`: the exit code, stdout, stderr. `typed`: the terminal's
+/// input, `None` no terminal on stdin; `progress`: stderr is a terminal.
+pub(super) fn run_plan(
+    player: &mut Player,
+    plan: &Plan,
+    typed: Option<&str>,
+    progress: bool,
+) -> (u8, String, String) {
+    let timing = Timing {
+        reply: Duration::from_secs(1),
+        idle: Duration::from_secs(1),
+    };
+    run_timed(player, plan, typed, progress, timing)
+}
+
+/// [`run_plan`] with `timing`.
+pub(super) fn run_timed(
+    player: &mut Player,
+    plan: &Plan,
+    typed: Option<&str>,
+    progress: bool,
+    timing: Timing,
+) -> (u8, String, String) {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let mut input = typed.map(|t| t.as_bytes());
     let terminal = input.as_mut().map(|t| t as &mut dyn BufRead);
-    let code = execute(
-        player,
-        &plan,
-        Duration::from_secs(1),
-        &mut out,
-        &mut err,
-        terminal,
-    );
+    let code = execute(player, plan, timing, &mut out, &mut err, terminal, progress);
     (
         code,
         String::from_utf8(out).unwrap(),
@@ -227,7 +332,7 @@ fn run_with(player: &mut Player, args: &[&str], typed: Option<&str>) -> (u8, Str
     )
 }
 
-fn run_it(player: &mut Player, args: &[&str]) -> (u8, String, String) {
+pub(super) fn run_it(player: &mut Player, args: &[&str]) -> (u8, String, String) {
     run_with(player, args, None)
 }
 
@@ -255,6 +360,7 @@ fn ac1_parse() {
                 title: "Road".into(),
                 description: "Words".into(),
                 public: true,
+                track: Vec::new(),
             },
         ),
         (
@@ -263,6 +369,7 @@ fn ac1_parse() {
                 title: "Road".into(),
                 description: String::new(),
                 public: false,
+                track: Vec::new(),
             },
         ),
         (
@@ -398,6 +505,7 @@ fn ac2_list_json() {
             "public": true,
             "tracks": null,
             "description": "Words",
+            "tracking": null,
         }])
     );
     let (_, empty, _) = run_it(&mut Player::default(), &["list", "--json"]);
@@ -685,7 +793,11 @@ fn ac10_no_answer_and_not_found() {
     }
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let plan = Plan::List { json: false };
-    let code = execute(&mut Silent, &plan, Duration::ZERO, &mut out, &mut err, None);
+    let timing = Timing {
+        reply: Duration::ZERO,
+        idle: Duration::ZERO,
+    };
+    let code = execute(&mut Silent, &plan, timing, &mut out, &mut err, None, false);
     assert_eq!(code, 1);
     assert_eq!(
         String::from_utf8(err).unwrap(),
