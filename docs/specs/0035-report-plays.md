@@ -2,7 +2,7 @@
 
 English | [正體中文](zh-TW/0035-report-plays.md)
 
-- **Status**: approved (2026-12-29; draft 2026-12-27)
+- **Status**: implemented (2026-12-29; approved 2026-12-29; draft 2026-12-27)
 - **Owner**: primary session
 - **Issue**: [#134](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/134)
 - **Depends on**: 0002 (implemented: login), 0003 (implemented: the engine), 0004 (implemented: the queue), 0008 (implemented: `app.toml`), 0009 (implemented: the state directory), 0025 (implemented: how the runtime knows what a track does), 0027 (implemented: the log)
@@ -188,3 +188,15 @@ What "Request format" does not cover was taken from python-tidal PR #415, `tidal
 - Videos
 - Last.fm and other scrobbling (the 0025 hook does it)
 - Showing *Recently played* in the player (#68, not planned)
+
+## Implementation notes
+
+- Buffering is recorded as pausing is: a stop and a start at the same position. It is silence too, and the format has no other word for it
+- A play begins when the track is first heard, not when it is loaded. Its times are the wall clock at that moment plus what the monotonic clock says has passed, so setting the clock in between bends nothing. The monotonic clock stands still while the machine sleeps: a play that spans a suspend ends earlier for Tidal than it did
+- A play that ended by itself ends at the track's length; one that was stopped, at the last position known before the stop
+- One round of sending goes through what is kept in batches of 10 and stops at the first that fails. A round starts with the player and with each recorded play; there is no timer
+- `plays.json` is removed when nothing is left in it. Each play keeps its event and session IDs there, so sending it again is the same event
+- Shutting down waits up to 2 s for the last save, never for the sending. `play` does so too when its queue runs out, so the play of a single track usually goes out at the next start of a player with `report_plays` on
+- `Authenticator::post_event` builds the form anew after a `401`, because the token is in it
+- `logout` cannot reach into a running player: that one writes `plays.json` again at its next change, as with `playback.json` (0009). And a login over another account without `logout` first sends the earlier account's plays as the new one's: the file does not say whose they are
+- In debug builds `TIDAL_PLAYER_API_BASE` moves the collector too (`<base>/event-batch`), so no test reaches Tidal's

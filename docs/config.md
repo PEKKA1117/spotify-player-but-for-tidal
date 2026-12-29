@@ -40,6 +40,7 @@ Flat keys, every one optional.
 | `autoplay` | `true`, `false` | `false` | `--autoplay`, `TIDAL_PLAYER_AUTOPLAY` | player |
 | `release_paused_secs` | integer 0–3600, or `"never"` | `10` | `TIDAL_PLAYER_RELEASE_PAUSED` | player |
 | `remember_playback` | `true`, `false` | `true` | `TIDAL_PLAYER_REMEMBER_PLAYBACK` (`on`, `off`) | player |
+| `report_plays` | `true`, `false` (see [Reporting plays to Tidal](playback.md#reporting-plays-to-tidal)) | `false` | `TIDAL_PLAYER_REPORT_PLAYS` (`on`, `off`) | player |
 | `mpris` | `true`, `false` | `true` | `TIDAL_PLAYER_MPRIS` (`on`, `off`) | player |
 | `max_cover_arts` | integer 0–1000 (`0`: no cover cache) | `20` | `TIDAL_PLAYER_MAX_COVER_ARTS` | player |
 | `theme` | a theme's name | `"default"` | `-t`/`--theme` (TUI), `TIDAL_PLAYER_THEME` | TUI |

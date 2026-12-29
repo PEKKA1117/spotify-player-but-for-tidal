@@ -3,7 +3,7 @@
 <a id="0035--reporting-plays-to-tidal"></a>
 # 0035 — 回報播放紀錄給 Tidal
 
-- **狀態**：approved（2026-12-29；draft 2026-12-27）
+- **狀態**：implemented（2026-12-29；approved 2026-12-29；draft 2026-12-27）
 - **負責人**：主要工作階段
 - **Issue**：[#134](https://github.com/PEKKA1117/spotify-player-but-for-tidal/issues/134)
 - **相依於**：0002（implemented：登入）、0003（implemented：播放引擎）、0004（implemented：佇列）、0008（implemented：`app.toml`）、0009（implemented：狀態目錄）、0025（implemented：runtime 怎麼知道曲目狀態）、0027（implemented：記錄檔）
@@ -199,3 +199,16 @@ headers，全部是字串：
 - 影片
 - Last.fm 等其他 scrobbling（0025 的 hook 已經能做）
 - 在播放器裡顯示「最近播放」（#68，不打算做）
+
+<a id="implementation-notes"></a>
+## 實作備註
+
+- 緩衝和暫停的記法相同：在同一個位置停一筆、開始一筆。兩者都是沒有聲音，格式裡也沒有別的說法
+- 一筆播放從第一次聽到聲音算起，不是從載入算起。時間是那一刻的系統時間加上單調時鐘經過的時間，所以中途改系統時間不會影響。電腦休眠時單調時鐘會停住：跨越休眠的播放，回報給 Tidal 的結束時間會比實際早
+- 自然播完的，結束位置是曲目長度；被停止的，是停止前最後知道的位置
+- 每一輪把留著的紀錄以 10 筆一批送出，遇到第一批失敗就停。啟動播放器時和每記下一筆播放時各跑一輪；沒有計時器
+- `plays.json` 沒有內容時就刪除。每筆播放的事件 ID 和工作階段 ID 都存在裡面，所以重送時是同一個事件
+- 關閉時最多等 2 秒讓最後一次存檔完成，不等送出。`play` 播完佇列時也一樣，所以只播一首時，那筆通常要等下次啟動開著 `report_plays` 的播放器才送出
+- `Authenticator::post_event` 遇到 `401` 會重新產生表單，因為權杖就在表單裡
+- `logout` 管不到執行中的播放器：它下次有變動時會重新寫入 `plays.json`，和 `playback.json`（0009）一樣。沒有先 `logout` 就登入另一個帳號，會把前一個帳號的紀錄當成新帳號的送出：檔案裡沒有記是誰的
+- debug 版的 `TIDAL_PLAYER_API_BASE` 也會改變收集器的位址（`<base>/event-batch`），所以測試不會送到 Tidal
