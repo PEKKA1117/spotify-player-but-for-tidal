@@ -2571,9 +2571,13 @@ fn ac5_reporter_gets_each_play() {
     h.command(Command::Previous);
     h.command(Command::Next);
     assert_eq!(plays.tracks().last(), Some(&1));
-    let seek = &plays.plays.lock().unwrap()[0].actions;
-    assert_eq!(seek.len(), 2, "a seek stops and starts: {seek:?}");
-    assert_eq!((seek[0].position_ms, seek[1].position_ms), (0, 500));
+    // Each seek stops and starts; `Previous` on the first track is one.
+    let positions: Vec<u64> = plays.plays.lock().unwrap()[0]
+        .actions
+        .iter()
+        .map(|action| action.position_ms)
+        .collect();
+    assert_eq!(positions, [0, 500, 500, 0]);
     h.command(Command::Shutdown);
     assert_eq!(plays.tracks().last(), Some(&2), "the one under way");
     assert_eq!(plays.finished.load(Ordering::SeqCst), 1);

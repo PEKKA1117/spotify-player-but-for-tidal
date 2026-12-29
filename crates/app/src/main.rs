@@ -44,6 +44,7 @@ use tidal_player::{
         playback::{
             HAS_ALSA, HttpOpener, NO_ALSA, PlayRequest, PlayerSocket, play_items, spawn_output,
         },
+        report,
         runtime::{PlayerRuntime, TokioJobs, parse_items, spawn_runtime, time_seed},
     },
     session::{
@@ -410,6 +411,10 @@ fn logout(plan: &StorePlan) -> ExitCode {
     ) {
         eprintln!("Could not forget the playback state: {e}");
     }
+    // Nor does it report this one's plays (spec 0035).
+    if let Err(e) = report::forget(&tidal_player::player::persist::RealFs, &plan.state_dir) {
+        eprintln!("Could not forget the plays to report: {e}");
+    }
     if let Err(e) = plan.build_store().delete() {
         return report_store_error(&e);
     }
@@ -531,6 +536,13 @@ fn daemon(plan: &StorePlan, app: &AppConfig) -> Result<ExitCode> {
         .with_library(player_library(&auth), player_settings.library.clone());
     let mut config = with_device(player_settings.player.clone(), &settings);
     config.country = Some(country);
+    let reporter = report::start(
+        player_settings
+            .report_plays
+            .then_some(plan.state_dir.as_path()),
+        &auth,
+        runtime.handle(),
+    );
     let engine = spawn_output(&config.device, player_settings.release_paused);
     // The remembered state is read before the socket is bound, so the
     // first `Welcome` carries it (spec 0009). The engine opens the device
@@ -552,7 +564,8 @@ fn daemon(plan: &StorePlan, app: &AppConfig) -> Result<ExitCode> {
     .with_notifier(notify::start(
         &notify::Settings::from_env(&player_settings),
         notify::tracing_log(),
-    ));
+    ))
+    .with_reporter(reporter);
     let player_runtime = match logs {
         Some(logs) => player_runtime.with_logs(logs),
         None => player_runtime,
@@ -854,6 +867,11 @@ fn standalone(
         .with_library(player_library(&auth), player_settings.library.clone());
     let mut config = with_device(player_settings.player.clone(), &settings);
     config.country = Some(country);
+    let reporter = report::start(
+        player_settings.report_plays.then_some(state_dir.as_path()),
+        &auth,
+        runtime.handle(),
+    );
     let engine = spawn_output(&config.device, player_settings.release_paused);
     // Restored before the socket is bound and before the TUI's first
     // frame; the startup items' `Open` then replaces the queue (spec 0009).
@@ -874,7 +892,8 @@ fn standalone(
     .with_notifier(notify::start(
         &notify::Settings::from_env(&player_settings),
         notify::tracing_log(),
-    ));
+    ))
+    .with_reporter(reporter);
     let player_runtime = match logs {
         Some(logs) => player_runtime.with_logs(logs),
         None => player_runtime,
@@ -1096,6 +1115,7 @@ fn play(plan: &StorePlan, app: &AppConfig, args: &PlayArgs) -> ExitCode {
             mpris: mpris_settings,
             hook: player.hook,
             notify: notify_settings,
+            report_plays: player.report_plays.then(|| plan.state_dir.clone()),
             needs_metadata,
             logs,
             options: PlayOptions {

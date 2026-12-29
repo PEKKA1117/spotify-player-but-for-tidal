@@ -314,6 +314,15 @@ pub fn parse_app_toml(path: &Path, text: &str) -> Result<AppConfig, ConfigError>
             "player_event_hook_command" => {
                 config.player_event_hook_command = Some(hook_command(path, key, value)?);
             }
+            "report_plays" => match value.as_bool() {
+                Some(on) => config.report_plays = Some(on),
+                None => {
+                    return Err(invalid(
+                        key,
+                        format!("expected true or false, got {}", describe(value)),
+                    ));
+                }
+            },
             "enable_notify" | "notify_transient" => {
                 let Some(on) = value.as_bool() else {
                     return Err(invalid(

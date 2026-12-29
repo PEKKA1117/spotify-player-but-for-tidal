@@ -34,6 +34,11 @@ autoplay = false
 # (TIDAL_PLAYER_REMEMBER_PLAYBACK)
 remember_playback = true
 
+# Report what you listen to to Tidal, for "Recently played": true or false.
+# Read docs/playback.md, "Reporting plays to Tidal", before turning it on.
+# (TIDAL_PLAYER_REPORT_PLAYS)
+report_plays = false
+
 # Publish the player on the session bus (MPRIS) for desktop media controls,
 # media keys and playerctl: true or false. (TIDAL_PLAYER_MPRIS, on/off)
 mpris = true

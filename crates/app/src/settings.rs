@@ -411,6 +411,9 @@ fn resolve_with(
             message: format!("expected off, error, warn, info, debug or trace, got \"{value}\""),
         })?;
     }
+    if let Some(on) = on_off(get(REPORT_PLAYS_VAR), REPORT_PLAYS_VAR)? {
+        settings.report_plays = on;
+    }
     if let Some(on) = on_off(get(ENABLE_NOTIFY_VAR), ENABLE_NOTIFY_VAR)? {
         settings.notify.enabled = on;
     }
@@ -491,6 +494,9 @@ fn apply_file(settings: &mut PlayerSettings, file: &AppConfig) {
     }
     if let Some(max) = file.max_cover_arts {
         settings.max_cover_arts = max;
+    }
+    if let Some(on) = file.report_plays {
+        settings.report_plays = on;
     }
     if let Some(on) = file.enable_notify {
         settings.notify.enabled = on;

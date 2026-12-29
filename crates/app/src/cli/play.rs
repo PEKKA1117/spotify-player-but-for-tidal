@@ -324,11 +324,12 @@ pub enum TrackMetadata {
 }
 
 /// What `play` of one track ID asks for: a hook (spec 0025) needs the
-/// track's title, a notification (spec 0029) wants it.
+/// track's title, a notification (spec 0029) wants it, and a reported play
+/// (spec 0035) wants its album and length.
 pub fn needs_metadata(settings: &crate::settings::PlayerSettings) -> TrackMetadata {
     if settings.hook.is_some() {
         TrackMetadata::Needed
-    } else if settings.notify.enabled {
+    } else if settings.notify.enabled || settings.report_plays {
         TrackMetadata::Wanted
     } else {
         TrackMetadata::Skip
@@ -360,8 +361,9 @@ pub async fn play_tracks(
     {
         match metadata {
             TrackMetadata::Skip => return Ok(vec![nameless(*id)]),
-            // Only a notification wants the title: without it the track is
-            // queued as 0003 queues it, and not notified (spec 0029).
+            // Only a notification or a report wants them: without them the
+            // track is queued as 0003 queues it, not notified (spec 0029),
+            // and reported without its album (spec 0035).
             TrackMetadata::Wanted => {
                 return Ok(expand_items(meta, items)
                     .await
@@ -418,7 +420,7 @@ pub fn play_queue<E: EngineControl, J: Jobs>(
         if snapshot.state == PlaybackState::Stopped && !runtime.suggestions_pending() {
             reporter.finish(output);
             events::shutting_down(Shutdown::Quit);
-            runtime.hook_shutdown();
+            runtime.finish_sinks();
             return reporter.exit_code(&snapshot);
         }
         let input = loop {
