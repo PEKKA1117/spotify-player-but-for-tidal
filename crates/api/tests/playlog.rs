@@ -30,6 +30,10 @@ fn token(sid: &str) -> String {
 }
 
 fn reporter(server: &MockServer, access_token: &str) -> PlayReporter {
+    reporter_at(&server.uri(), access_token)
+}
+
+fn reporter_at(base: &str, access_token: &str) -> PlayReporter {
     let session = Session {
         access_token: access_token.into(),
         refresh_token: "FAKE-REFRESH".into(),
@@ -38,7 +42,7 @@ fn reporter(server: &MockServer, access_token: &str) -> PlayReporter {
         country_code: "NO".into(),
     };
     let auth = Authenticator::new(
-        AuthConfig::with_bases(server.uri(), server.uri()),
+        AuthConfig::with_bases(base, base),
         Arc::new(MemoryStore::with_session(session.clone())),
         session,
         Arc::new(SystemClock),
@@ -367,9 +371,8 @@ async fn ac7_keeps_what_was_not_confirmed() {
 /// request.
 #[tokio::test]
 async fn ac9_errors_say_nothing_private() {
-    let server = MockServer::start().await;
-    let reporter = reporter(&server, &token("s"));
-    drop(server);
+    // Nothing listens on the discard port.
+    let reporter = reporter_at("http://127.0.0.1:9", &token("s"));
     let error = reporter.send(&[play(1, None)]).await.unwrap_err();
     assert!(matches!(error, ReportError::Auth(AuthError::Transport(_))));
     assert_eq!(error.to_string(), "network error talking to Tidal");
