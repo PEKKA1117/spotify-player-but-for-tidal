@@ -93,6 +93,8 @@ pub struct AppConfig {
     pub theme: Option<String>,
     /// Spec 0027: the lowest level the log keeps.
     pub log_level: Option<tidal_player_core::log::LogSetting>,
+    /// Spec 0035: reporting plays to Tidal.
+    pub report_plays: Option<bool>,
     /// Spec 0029: desktop notifications on track change.
     pub enable_notify: Option<bool>,
     /// Spec 0029: the notification's summary and body.
@@ -312,6 +314,15 @@ pub fn parse_app_toml(path: &Path, text: &str) -> Result<AppConfig, ConfigError>
             "player_event_hook_command" => {
                 config.player_event_hook_command = Some(hook_command(path, key, value)?);
             }
+            "report_plays" => match value.as_bool() {
+                Some(on) => config.report_plays = Some(on),
+                None => {
+                    return Err(invalid(
+                        key,
+                        format!("expected true or false, got {}", describe(value)),
+                    ));
+                }
+            },
             "enable_notify" | "notify_transient" => {
                 let Some(on) = value.as_bool() else {
                     return Err(invalid(

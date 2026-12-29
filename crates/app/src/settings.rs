@@ -143,6 +143,8 @@ pub const COVER_IMG_ROWS_VAR: &str = "TIDAL_PLAYER_COVER_IMG_ROWS";
 pub const COVER_IMG_PROTOCOL_VAR: &str = "TIDAL_PLAYER_COVER_IMG_PROTOCOL";
 /// `on` or `off`: desktop notifications on track change (spec 0029).
 pub const ENABLE_NOTIFY_VAR: &str = "TIDAL_PLAYER_ENABLE_NOTIFY";
+/// `on` or `off`: whether plays are reported to Tidal (spec 0035).
+pub const REPORT_PLAYS_VAR: &str = "TIDAL_PLAYER_REPORT_PLAYS";
 /// How long a notification stays, 0 to 3600 s (`0`: the server's own
 /// time; spec 0029).
 pub const NOTIFY_TIMEOUT_VAR: &str = "TIDAL_PLAYER_NOTIFY_TIMEOUT_IN_SECS";
@@ -235,6 +237,8 @@ pub struct PlayerSettings {
     pub log_level: tidal_player_core::log::LogSetting,
     /// Desktop notifications on track change (spec 0029).
     pub notify: tidal_player_core::notify::NotifySettings,
+    /// Whether the player reports plays to Tidal (spec 0035).
+    pub report_plays: bool,
 }
 
 impl Default for PlayerSettings {
@@ -262,6 +266,7 @@ impl Default for PlayerSettings {
             hook: None,
             log_level: tidal_player_core::log::LogSetting::default(),
             notify: tidal_player_core::notify::NotifySettings::default(),
+            report_plays: false,
         }
     }
 }
@@ -406,6 +411,9 @@ fn resolve_with(
             message: format!("expected off, error, warn, info, debug or trace, got \"{value}\""),
         })?;
     }
+    if let Some(on) = on_off(get(REPORT_PLAYS_VAR), REPORT_PLAYS_VAR)? {
+        settings.report_plays = on;
+    }
     if let Some(on) = on_off(get(ENABLE_NOTIFY_VAR), ENABLE_NOTIFY_VAR)? {
         settings.notify.enabled = on;
     }
@@ -486,6 +494,9 @@ fn apply_file(settings: &mut PlayerSettings, file: &AppConfig) {
     }
     if let Some(max) = file.max_cover_arts {
         settings.max_cover_arts = max;
+    }
+    if let Some(on) = file.report_plays {
+        settings.report_plays = on;
     }
     if let Some(on) = file.enable_notify {
         settings.notify.enabled = on;

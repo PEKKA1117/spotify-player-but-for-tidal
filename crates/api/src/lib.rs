@@ -7,6 +7,7 @@
 pub mod auth;
 pub mod library;
 pub mod metadata;
+pub mod playlog;
 pub mod stream;
 
 use std::fmt;

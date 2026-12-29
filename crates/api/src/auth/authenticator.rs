@@ -186,6 +186,54 @@ impl Authenticator {
         Ok(response)
     }
 
+    /// `POST`s to the event collector a form that holds the access token
+    /// itself (spec 0035): `form` makes it from the token and the ID of the
+    /// client the token belongs to, anew when a `401` brings another token.
+    /// The refresh and `401` rules of [`Self::get`] apply.
+    pub(crate) async fn post_event<E: From<AuthError>>(
+        &self,
+        form: impl Fn(&str, &str) -> Result<Vec<(String, String)>, E>,
+        timeout: Duration,
+    ) -> Result<ApiResponse, E> {
+        let url = Url::parse(&self.config.collector)
+            .map_err(|e| AuthError::Transport(format!("invalid collector URL: {e}")))?;
+        let mut token = self.valid_token().await?;
+        let mut retried = false;
+        loop {
+            let fields = form(&token, self.token_client().await)?;
+            let fields: Vec<(&str, &str)> = fields
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect();
+            let request = Outgoing {
+                method: Method::POST,
+                url: url.clone(),
+                body: Some(form_body(&fields)),
+                headers: &[],
+                timeout: Some(timeout),
+            };
+            let response = self.send_once(&request, &token).await?;
+            if !is_token_rejection(&response) {
+                return Ok(response);
+            }
+            if retried {
+                return Err(AuthError::Unauthorized.into());
+            }
+            retried = true;
+            token = self.token_after_401(&token).await?;
+        }
+    }
+
+    /// The ID of the client the access token belongs to: the PKCE one, as
+    /// after a login, unless this process had to refresh under the other
+    /// (AC19).
+    async fn token_client(&self) -> &str {
+        match self.refresh_client().await {
+            Some(RefreshClient::DeviceFlow) => &self.config.client_id,
+            Some(RefreshClient::Pkce) | None => &self.config.pkce_client_id,
+        }
+    }
+
     fn api_url_with_query(&self, path: &str, query: &[(&str, &str)]) -> Result<Url, AuthError> {
         let mut url = Url::parse(&self.config.api_url(path))
             .map_err(|e| AuthError::Transport(format!("invalid API URL: {e}")))?;

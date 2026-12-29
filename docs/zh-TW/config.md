@@ -43,6 +43,7 @@ cp examples/app.toml examples/keymap.toml examples/theme.toml ~/.config/tidal-pl
 | `autoplay` | `true`、`false` | `false` | `--autoplay`、`TIDAL_PLAYER_AUTOPLAY` | 播放器 |
 | `release_paused_secs` | 整數 0–3600，或 `"never"` | `10` | `TIDAL_PLAYER_RELEASE_PAUSED` | 播放器 |
 | `remember_playback` | `true`、`false` | `true` | `TIDAL_PLAYER_REMEMBER_PLAYBACK`（`on`、`off`） | 播放器 |
+| `report_plays` | `true`、`false`（見[回報播放紀錄給 Tidal](playback.md#reporting-plays-to-tidal)） | `false` | `TIDAL_PLAYER_REPORT_PLAYS`（`on`、`off`） | 播放器 |
 | `mpris` | `true`、`false` | `true` | `TIDAL_PLAYER_MPRIS`（`on`、`off`） | 播放器 |
 | `max_cover_arts` | 整數 0–1000（`0`：不使用封面快取） | `20` | `TIDAL_PLAYER_MAX_COVER_ARTS` | 播放器 |
 | `theme` | 佈景主題的名稱 | `"default"` | `-t`/`--theme`（TUI）、`TIDAL_PLAYER_THEME` | TUI |

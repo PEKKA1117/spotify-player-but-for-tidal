@@ -91,6 +91,7 @@ Every setting can be set in [`app.toml`](config.md#apptoml) (in the [config dire
 | Previous restarts the track after (s); `0`: previous always goes back | `previous_restart_secs` | | `TIDAL_PLAYER_PREVIOUS_RESTART` (0–60) | `3` |
 | Autoplay at start | `autoplay` (`true`, `false`) | `--autoplay` (`play` only) | `TIDAL_PLAYER_AUTOPLAY` (`on`, `off`) | `off` |
 | Remember the queue, position, modes and volume across runs; see [Resuming the last session](#resuming-the-last-session) | `remember_playback` (`true`, `false`) | | `TIDAL_PLAYER_REMEMBER_PLAYBACK` (`on`, `off`) | `true` |
+| Report what you listen to to Tidal; see [Reporting plays to Tidal](#reporting-plays-to-tidal) | `report_plays` (`true`, `false`) | | `TIDAL_PLAYER_REPORT_PLAYS` (`on`, `off`) | `false` |
 | Publish the player for desktop controls, media keys and `playerctl`; see [Desktop controls and media keys](mpris.md) | `mpris` (`true`, `false`) | | `TIDAL_PLAYER_MPRIS` (`on`, `off`) | `true` |
 | Show the keys that can follow the first key of a sequence in the TUI; see [Key hints](tui.md#key-hints) | `key_hints` (`true`, `false`) | | `TIDAL_PLAYER_KEY_HINTS` (`on`, `off`) | `true` |
 | Wait before the key hint shows (ms); `0`: at once | `key_hints_delay_ms` | | `TIDAL_PLAYER_KEY_HINTS_DELAY_MS` (0–10 000) | `1000` |
@@ -130,6 +131,22 @@ The player (the standalone TUI, or the daemon) remembers what it was playing and
 - **Turning it off**: `remember_playback = false` in [`app.toml`](config.md#apptoml), or `TIDAL_PLAYER_REMEMBER_PLAYBACK=off`. The player then neither reads nor writes `playback.json`, and leaves an existing one as it is
 - **A file that cannot be read**: the player starts with an empty queue and says why in the playback window, `Could not restore the playback state: <path>: <error>`. A corrupt file (or one from another version) is kept as `playback.json.bad` and the message is `Could not restore the playback state (kept as playback.json.bad): <reason>`. The player always starts; the next save writes a fresh file
 - **A save that fails** (disk full, read-only directory): the playback window says `Could not save the playback state: <error>` once; playback goes on, and the next change tries again
+
+## Reporting plays to Tidal
+
+tidal-player can tell Tidal which tracks you listened to, so that their albums show up in *Recently played* in Tidal's own apps. This is **off by default**: turn it on with `report_plays = true` in [`app.toml`](config.md#apptoml), or `TIDAL_PLAYER_REPORT_PLAYS=on`, and restart the player. Design: [spec 0035](specs/0035-report-plays.md).
+
+Before you turn it on:
+
+- **It sends what you listen to to Tidal**: for each play the track and its album, when you started and stopped, your pauses and seeks, and the quality, under your account. It also sends your operating system and its version, and tidal-player's name and version
+- **tidal-player is not an official Tidal client**, and Tidal does not document this. It may stop working at any time, and what else Tidal does with these reports (recommendations, artists' payments) is unknown
+
+How it works:
+
+- **What counts**: a track you heard for at least 30 seconds (one shorter than that: all but its last second). Paused time does not count, nor does skipping to the end
+- **What Tidal shows**: the track's album, also when you played it from a playlist, a mix or the queue
+- **Who reports**: the player (standalone, the daemon or `play`), so a play is reported once however many TUIs are attached. Set it where the player runs
+- **When it fails**: playback goes on and nothing shows on screen; the [log](tui.md#logs) has a line. Plays that did not go out wait in `plays.json` in the state directory, and are tried again after the next play and at the next start, for up to 14 days and 500 plays. `tidal-player logout` deletes the file; stop the player first, as one that is running writes it again
 
 ## Output kinds and bit-perfect
 

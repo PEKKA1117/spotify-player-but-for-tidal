@@ -7,6 +7,7 @@ pub mod log;
 pub mod lyrics;
 pub mod notify;
 pub mod player;
+pub mod playlog;
 pub mod protocol;
 pub mod quality;
 pub mod track;

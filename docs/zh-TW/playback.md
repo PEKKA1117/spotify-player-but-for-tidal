@@ -98,6 +98,7 @@ $ tidal-player devices
 | 超過此秒數後「上一首」改為重新播放目前曲目；`0`：「上一首」一律回到上一首 | `previous_restart_secs` | | `TIDAL_PLAYER_PREVIOUS_RESTART`（0–60） | `3` |
 | 啟動時開啟自動播放 | `autoplay`（`true`、`false`） | `--autoplay`（僅 `play`） | `TIDAL_PLAYER_AUTOPLAY`（`on`、`off`） | `off` |
 | 跨次執行記住佇列、位置、模式與音量；見[接續上次的工作階段](#resuming-the-last-session) | `remember_playback`（`true`、`false`） | | `TIDAL_PLAYER_REMEMBER_PLAYBACK`（`on`、`off`） | `true` |
+| 把你聽的曲目回報給 Tidal；見[回報播放紀錄給 Tidal](#reporting-plays-to-tidal) | `report_plays`（`true`、`false`） | | `TIDAL_PLAYER_REPORT_PLAYS`（`on`、`off`） | `false` |
 | 為桌面控制、多媒體鍵與 `playerctl` 發布播放器；見[桌面控制與多媒體鍵](mpris.md) | `mpris`（`true`、`false`） | | `TIDAL_PLAYER_MPRIS`（`on`、`off`） | `true` |
 | 在 TUI 中顯示按鍵序列第一個鍵之後可接的按鍵；見[按鍵提示](tui.md#key-hints) | `key_hints`（`true`、`false`） | | `TIDAL_PLAYER_KEY_HINTS`（`on`、`off`） | `true` |
 | 按鍵提示出現前的等待時間（毫秒）；`0`：立即顯示 | `key_hints_delay_ms` | | `TIDAL_PLAYER_KEY_HINTS_DELAY_MS`（0–10 000） | `1000` |
@@ -139,6 +140,23 @@ $ tidal-player devices
 - **關閉此功能**：在 [`app.toml`](config.md#apptoml) 中設定 `remember_playback = false`，或設定 `TIDAL_PLAYER_REMEMBER_PLAYBACK=off`。播放器就既不讀取也不寫入 `playback.json`，並保留既有的檔案不動
 - **無法讀取的檔案**：播放器以空的佇列啟動，並在播放視窗中說明原因：`Could not restore the playback state: <path>: <error>`。損毀的檔案（或其他版本的檔案）會保留為 `playback.json.bad`，訊息為 `Could not restore the playback state (kept as playback.json.bad): <reason>`。播放器一定會啟動；下次儲存時會寫入新的檔案
 - **儲存失敗**（磁碟已滿、資料夾唯讀）：播放視窗會顯示一次 `Could not save the playback state: <error>`；播放不受影響，下一次變更時會再試
+
+<a id="reporting-plays-to-tidal"></a>
+## 回報播放紀錄給 Tidal
+
+tidal-player 可以告訴 Tidal 你聽了哪些曲目，讓它們的專輯出現在 Tidal 官方 app 的「最近播放」。這項功能**預設關閉**：在 [`app.toml`](config.md#apptoml) 中設定 `report_plays = true`，或設定 `TIDAL_PLAYER_REPORT_PLAYS=on`，再重新啟動播放器即可開啟。設計：[spec 0035](../specs/zh-TW/0035-report-plays.md)。
+
+開啟之前請先知道：
+
+- **它會把你聽了什麼送給 Tidal**：每次播放的曲目與專輯、開始與結束的時間、中途的暫停與跳轉，以及音質，都記在你的帳號下。另外也會送出你的作業系統與版本，以及 tidal-player 的名稱與版本
+- **tidal-player 不是 Tidal 官方的客戶端**，Tidal 也沒有公開說明這個介面。它隨時可能失效；Tidal 還會拿這些紀錄做什麼（推薦、藝人分潤）則不得而知
+
+運作方式：
+
+- **怎樣才算一次播放**：實際聽滿 30 秒（比 30 秒短的曲目，是聽到剩最後 1 秒）。暫停的時間不算，直接跳到結尾也不算
+- **Tidal 顯示什麼**：曲目所屬的專輯；從播放清單、mix 或佇列播放時也一樣
+- **由誰回報**：播放器（獨立模式、常駐程式或 `play`），所以不論連上幾個 TUI，一次播放只回報一次。請在播放器執行的地方設定
+- **失敗的時候**：播放照常進行，畫面上不顯示任何東西，[記錄](tui.md#logs)會有一行。沒送出的播放紀錄存在狀態目錄的 `plays.json`，在下一次播放之後與下次啟動時再送，最多保留 14 天、500 筆。`tidal-player logout` 會刪除這個檔案；請先停止播放器，因為執行中的播放器會重新寫入
 
 <a id="output-kinds-and-bit-perfect"></a>
 ## 輸出類型與位元完美

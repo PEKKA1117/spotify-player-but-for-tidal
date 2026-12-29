@@ -41,7 +41,9 @@ pub struct PlayRequest {
     pub hook: Option<crate::config::HookCommand>,
     /// Desktop notifications on track change (spec 0029).
     pub notify: crate::player::notify::Settings,
-    /// One track ID is fetched for its title ([`crate::cli::play::needs_metadata`]).
+    /// The state directory to report plays from (spec 0035); `None`: off.
+    pub report_plays: Option<std::path::PathBuf>,
+    /// One track ID is fetched for what these want of it ([`crate::cli::play::needs_metadata`]).
     pub needs_metadata: crate::cli::play::TrackMetadata,
     /// The process's log buffer, which `Logs` requests are answered from
     /// (spec 0027).
@@ -287,6 +289,8 @@ mod alsa_play {
             Some((country, Ok(tracks))) => (country, tracks),
         };
         let status = auth.status();
+        let reporter =
+            crate::player::report::start(request.report_plays.as_deref(), &auth, runtime.handle());
         let opener = match HttpOpener::new(auth, request.settings.quality, country.clone()) {
             Ok(opener) => Arc::new(opener),
             Err(message) => {
@@ -321,7 +325,8 @@ mod alsa_play {
         let mut player = PlayerRuntime::new(config, time_seed(), engine, jobs)
             .with_requested(request.settings.quality)
             .with_hook(hook)
-            .with_notifier(notifier);
+            .with_notifier(notifier)
+            .with_reporter(reporter);
         if let Some(logs) = request.logs.clone() {
             player = player.with_logs(logs);
         }

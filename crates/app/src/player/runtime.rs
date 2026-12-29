@@ -41,6 +41,7 @@ use tidal_player_core::player::{
     self, EngineEvent, Failure, PlayerConfig, PlayerEffect, PlayerInput, PlayerState, Purpose,
     TrackDetails,
 };
+use tidal_player_core::playlog::PlayTracker;
 use tidal_player_core::protocol::{
     Command, DeviceEntry, Event, InsertAt, PlaybackState, PlayerSnapshot,
 };
@@ -53,6 +54,7 @@ use crate::logging::events::{self, PlayerLog, Playing, Shutdown};
 use crate::player::hook::HookSink;
 use crate::player::notify::NotifySink;
 use crate::player::persist::{Loaded, Persister, SaveResult, SaveSchedule};
+use crate::player::report::{self, ReportSink};
 use crate::settings::{DEFAULT_QUALITY, PlayerSettings, start_autoplay};
 
 /// The reply to a `SetDevice` with an empty name (spec 0014).
@@ -546,6 +548,8 @@ pub struct PlayerRuntime<E, J> {
     hook: Option<PlayerHook>,
     /// Desktop notifications (spec 0029), when they are on.
     notifier: Option<PlayerNotifier>,
+    /// Reporting plays to Tidal (spec 0035), when it is on.
+    reporter: Option<PlayerReporter>,
     /// The log buffer `Logs` is answered from (spec 0027); `None`: the
     /// process keeps no log.
     logs: Option<LogHandle>,
@@ -569,6 +573,12 @@ struct PlayerHook {
 struct PlayerNotifier {
     sink: Box<dyn NotifySink>,
     tracker: NotifyTracker,
+}
+
+/// The reporter and the playthrough under way.
+struct PlayerReporter {
+    sink: Box<dyn ReportSink>,
+    tracker: PlayTracker,
 }
 
 /// The playback file and when to write it (spec 0009 "Saving").
@@ -751,6 +761,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             devices: Box::new(AsoundDevices::from_env()),
             hook: None,
             notifier: None,
+            reporter: None,
             logs: None,
             plog: PlayerLog::new(DEFAULT_QUALITY, state_now),
             running: HashMap::new(),
@@ -774,6 +785,16 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
         self.notifier = notifier.map(|sink| PlayerNotifier {
             sink,
             tracker: NotifyTracker::default(),
+        });
+        self
+    }
+
+    /// Hands the plays that count to `reporter` from now on (spec 0035).
+    #[must_use]
+    pub fn with_reporter(mut self, reporter: Option<Box<dyn ReportSink>>) -> Self {
+        self.reporter = reporter.map(|sink| PlayerReporter {
+            sink,
+            tracker: PlayTracker::default(),
         });
         self
     }
@@ -831,7 +852,7 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
     /// subscribers; the returned events are the same, for an in-process
     /// client (spec 0005 "Sync").
     pub fn handle(&mut self, input: RuntimeInput) -> Handled {
-        let wanted = self.persistence.is_some() || self.hook.is_some();
+        let wanted = self.persistence.is_some() || self.hook.is_some() || self.reporter.is_some();
         let before = wanted.then(|| self.snapshot());
         let command = match &input {
             RuntimeInput::Command(command)
@@ -851,10 +872,10 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
         }
         if handled.shutdown {
             self.save_at_exit();
-            self.hook_shutdown();
+            self.finish_sinks();
         } else if let Some(before) = before {
             self.track_change(&before, seek, &mut handled);
-            self.hook_input(&before, moved_by_hand, &handled);
+            self.transition(&before, moved_by_hand, &handled);
         }
         if !handled.shutdown && handled.started.is_some() {
             self.notify_started();
@@ -887,26 +908,42 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
         }
     }
 
-    /// Hands the hook what an input did (spec 0025).
-    fn hook_input(&mut self, before: &PlayerSnapshot, seek: bool, handled: &Handled) {
-        let after = self.state.snapshot();
-        let Some(hook) = self.hook.as_mut() else {
+    /// Hands the hook (spec 0025) and the reporter (spec 0035) what an
+    /// input did.
+    fn transition(&mut self, before: &PlayerSnapshot, seek: bool, handled: &Handled) {
+        if self.hook.is_none() && self.reporter.is_none() {
             return;
-        };
-        hook.sink.send(hook.tracker.update(Transition {
+        }
+        let after = self.state.snapshot();
+        let transition = || Transition {
             before,
             after: &after,
             started: handled.started.is_some(),
             ended: handled.ended,
             seek,
-        }));
+        };
+        if let Some(hook) = self.hook.as_mut() {
+            hook.sink.send(hook.tracker.update(transition()));
+        }
+        if let Some(reporter) = self.reporter.as_mut()
+            && let Some(play) = reporter.tracker.update(transition(), report::now())
+        {
+            reporter.sink.record(play);
+        }
     }
 
-    /// The last event, then the hook's time to finish (spec 0025 "Shutting
-    /// down"). The clients were told already. `play` calls it itself when
-    /// its queue runs out, which is no `Shutdown`.
-    pub fn hook_shutdown(&mut self) {
+    /// The play under way and the last event, then the reporter's (spec
+    /// 0035) and the hook's time to finish (spec 0025 "Shutting down").
+    /// The clients were told already. `play` calls it itself when its
+    /// queue runs out, which is no `Shutdown`.
+    pub fn finish_sinks(&mut self) {
         let snapshot = self.state.snapshot();
+        if let Some(reporter) = self.reporter.as_mut() {
+            if let Some(play) = reporter.tracker.shutdown(&snapshot, report::now()) {
+                reporter.sink.record(play);
+            }
+            reporter.sink.finish();
+        }
         if let Some(hook) = self.hook.as_mut() {
             hook.sink
                 .send(hook.tracker.shutdown(&snapshot).into_iter().collect());

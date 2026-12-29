@@ -553,6 +553,26 @@ fn ac13_play_asks_for_the_notifications_metadata() {
     }
 }
 
+/// Spec 0035: a report wants the track's album and length, as a
+/// notification wants its title: asked for, never an error without them.
+#[test]
+fn ac6_play_asks_for_the_reports_album() {
+    for (report, want) in [("on", "Wanted"), ("off", "Skip")] {
+        let settings = resolve_play_config(false, |var| match var {
+            crate::settings::ENABLE_NOTIFY_VAR => Some("off".into()),
+            crate::settings::REPORT_PLAYS_VAR => Some(report.into()),
+            _ => None,
+        })
+        .unwrap();
+        let got = match needs_metadata(&settings) {
+            TrackMetadata::Skip => "Skip",
+            TrackMetadata::Wanted => "Wanted",
+            TrackMetadata::Needed => "Needed",
+        };
+        assert_eq!(got, want, "{report}");
+    }
+}
+
 /// AC18: several items expand in order into one queue played through
 /// the player; the status lines at each start; the exit codes.
 #[test]

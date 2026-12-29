@@ -28,6 +28,8 @@ pub use device::{DeviceCode, DeviceFlow, Login};
 pub const AUTH_BASE: &str = "https://auth.tidal.com/v1/oauth2";
 /// Production base URL of the Tidal v1 API.
 pub const API_BASE: &str = "https://api.tidal.com/v1";
+/// Production URL of Tidal's event collector (spec 0035).
+pub const COLLECTOR: &str = "https://ec.tidal.com/api/event-batch";
 /// Public client ID of the official Tidal app (spec 0002, decision 2).
 pub const CLIENT_ID: &str = "fX2JxdmntZWK0ixT";
 /// Public client secret of the official Tidal app (spec 0002, decision 2).
@@ -264,6 +266,8 @@ pub struct AuthConfig {
     pub auth_base: String,
     /// Base of the API that [`Authenticator::get_json`] paths resolve against.
     pub api_base: String,
+    /// Where plays are reported (spec 0035): [`COLLECTOR`] in production.
+    pub collector: String,
     /// The device-flow (login) client: [`CLIENT_ID`] in production.
     pub client_id: String,
     pub client_secret: String,
@@ -275,14 +279,20 @@ pub struct AuthConfig {
 impl AuthConfig {
     /// Tidal's production endpoints and the official app's credentials.
     pub fn production() -> Self {
-        Self::with_bases(AUTH_BASE, API_BASE)
+        Self {
+            collector: COLLECTOR.into(),
+            ..Self::with_bases(AUTH_BASE, API_BASE)
+        }
     }
 
-    /// The production credentials against other base URLs (tests).
+    /// The production credentials against other base URLs (tests); the
+    /// collector is under the API's, so nothing reaches the real one.
     pub fn with_bases(auth_base: impl Into<String>, api_base: impl Into<String>) -> Self {
+        let api_base = api_base.into();
         Self {
             auth_base: auth_base.into(),
-            api_base: api_base.into(),
+            collector: join(&api_base, "event-batch"),
+            api_base,
             client_id: CLIENT_ID.into(),
             client_secret: CLIENT_SECRET.into(),
             pkce_client_id: PKCE_CLIENT_ID.into(),
