@@ -90,12 +90,139 @@ pub struct PlayTracker {
 
 impl PlayTracker {
     /// The play that `input` ended, when it counts.
-    pub fn update(&mut self, _input: Transition<'_>, _now: Now) -> Option<Play> {
-        None
+    pub fn update(&mut self, input: Transition<'_>, now: Now) -> Option<Play> {
+        let Transition {
+            before,
+            after,
+            started,
+            ended,
+            seek,
+        } = input;
+        let over = started
+            || ended
+            || !matches!(
+                after.state,
+                PlaybackState::Playing | PlaybackState::Buffering | PlaybackState::Paused
+            )
+            || self
+                .current
+                .as_ref()
+                .is_some_and(|current| after.current != Some(current.entry));
+        let play = if over {
+            // `before`: a stopped player is at 0:00.
+            let end = |track: &Track| match track.duration {
+                Some(duration) if ended => duration,
+                _ => before.position,
+            };
+            self.current.take().and_then(|c| {
+                let end = end(&c.track);
+                c.finish(end, now)
+            })
+        } else {
+            None
+        };
+        if started {
+            self.current = Current::new(after);
+        }
+        if let Some(current) = &mut self.current {
+            let sounding = after.state == PlaybackState::Playing;
+            let moved = seek && !started && before.position != after.position;
+            if moved || !sounding {
+                let position = if moved { before } else { after }.position;
+                current.silence(position, now);
+            }
+            if sounding {
+                current.sound(after.position, now);
+            }
+        }
+        play
     }
 
     /// The play under way when the player shuts down in `snapshot`'s state.
-    pub fn shutdown(&mut self, _snapshot: &PlayerSnapshot, _now: Now) -> Option<Play> {
-        None
+    pub fn shutdown(&mut self, snapshot: &PlayerSnapshot, now: Now) -> Option<Play> {
+        self.current.take()?.finish(snapshot.position, now)
     }
+}
+
+impl Current {
+    fn new(snapshot: &PlayerSnapshot) -> Option<Self> {
+        let entry = snapshot.current?;
+        let track = &snapshot.queue.iter().find(|e| e.id == entry)?.track;
+        Some(Self {
+            entry,
+            track: track.clone(),
+            quality: snapshot.now_playing.as_ref()?.quality,
+            begun: None,
+            listened: Duration::ZERO,
+            sounding_since: None,
+            actions: Vec::new(),
+        })
+    }
+
+    /// The sound goes on from `position`, unless it already does.
+    fn sound(&mut self, position: Duration, now: Now) {
+        if self.sounding_since.is_some() {
+            return;
+        }
+        self.sounding_since = Some(now.mono);
+        if self.begun.is_none() {
+            self.begun = Some((now, position));
+        } else {
+            self.act(ActionKind::Start, position, now);
+        }
+    }
+
+    /// The sound stops at `position`, unless there was none.
+    fn silence(&mut self, position: Duration, now: Now) {
+        let Some(since) = self.sounding_since.take() else {
+            return;
+        };
+        self.listened += now.mono.saturating_duration_since(since);
+        self.act(ActionKind::Stop, position, now);
+    }
+
+    fn act(&mut self, kind: ActionKind, position: Duration, now: Now) {
+        self.actions.push(Action {
+            at_ms: self.wall_ms(now),
+            position_ms: millis(position),
+            kind,
+        });
+    }
+
+    /// `now` as the wall clock read when the play began plus what has
+    /// passed since: a clock set in between bends no play.
+    fn wall_ms(&self, now: Now) -> u64 {
+        self.begun.map_or(now.wall_ms, |(begun, _)| {
+            begun.wall_ms + millis(now.mono.saturating_duration_since(begun.mono))
+        })
+    }
+
+    fn finish(self, end: Duration, now: Now) -> Option<Play> {
+        let (begun, start) = self.begun?;
+        let listened = self.listened
+            + self
+                .sounding_since
+                .map_or(Duration::ZERO, |s| now.mono.saturating_duration_since(s));
+        (listened >= threshold(self.track.duration)).then(|| Play {
+            track: self.track.id,
+            album: self.track.album.as_ref().map(|album| album.id),
+            quality: self.quality,
+            started_ms: begun.wall_ms,
+            start_position_ms: millis(start),
+            ended_ms: self.wall_ms(now),
+            end_position_ms: millis(end),
+            actions: self.actions,
+        })
+    }
+}
+
+/// How much of a track of this length has to be heard.
+fn threshold(duration: Option<Duration>) -> Duration {
+    duration.map_or(MIN_LISTENED, |d| {
+        MIN_LISTENED.min(d.saturating_sub(SHORT_TRACK_SLACK))
+    })
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
