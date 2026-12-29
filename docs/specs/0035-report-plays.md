@@ -163,6 +163,7 @@ The reply is XML: `200` with a `SendMessageBatchResultEntry` (its `Id`) per even
 - So a `200` does not mean the play counted; only *Recently played* does
 - Playing with tidal-player without reporting does not put the track there: checked before both sends
 - Track 317201496, played in real time with a pause and a seek (four actions), sent from Rust with `ALBUM`: `200`, and the album was first in the *Recently played* of Tidal's home feed 10 s later. The feed is what 0024's *Home* reads
+- The finished feature: a daemon with `report_plays = true` played track 348841508 in real time for 35 s with a pause and was stopped while it played. `plays.json` held the play; the next start sent it and removed the file, and the album went to the top of the same feed
 - The same feed also had `TRACK` 348841508. It may be the earlier `ITEM` play, shown there though the app did not show it; nobody checked. The decision does not depend on it
 - The access token has `uid`, `cid` (numbers) and `sid` (a string)
 - ALSA's `null` device does not run in real time (39 s of a track in 13 s), so a play on it is not a play and must not be sent to Tidal
