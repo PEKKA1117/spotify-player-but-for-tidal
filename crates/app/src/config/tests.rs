@@ -1600,6 +1600,70 @@ fn ac1_notify_settings() {
     }
 }
 
+/// Spec 0035 AC2: off unless the file or the variable says so; a wrong
+/// value names itself, in the file and in the variable.
+#[test]
+fn ac2_report_plays_defaults_off() {
+    use crate::settings::REPORT_PLAYS_VAR;
+    type Row<'a> = (&'a str, &'a str, Option<&'a str>, Result<bool, &'a str>);
+    let rows: [Row; 10] = [
+        ("default", "", None, Ok(false)),
+        ("file on", "report_plays = true", None, Ok(true)),
+        ("file off", "report_plays = false", None, Ok(false)),
+        ("variable on", "", Some("on"), Ok(true)),
+        (
+            "over the file",
+            "report_plays = true",
+            Some("OFF"),
+            Ok(false),
+        ),
+        (
+            "empty: the file's",
+            "report_plays = true",
+            Some(""),
+            Ok(true),
+        ),
+        (
+            "wrong variable",
+            "report_plays = true",
+            Some("yes"),
+            Err(REPORT_PLAYS_VAR),
+        ),
+        (
+            "wrong type",
+            "report_plays = \"on\"",
+            None,
+            Err("invalid report_plays"),
+        ),
+        (
+            "wrong number",
+            "report_plays = 1",
+            None,
+            Err("invalid report_plays"),
+        ),
+        ("misspelt", "report_play = true", None, Err("report_play")),
+    ];
+    for (name, text, var, want) in rows {
+        let got = parse_app_toml(Path::new("/c/app.toml"), text)
+            .map_err(|e| e.to_string())
+            .and_then(|file| {
+                resolve_player_config_with(&file, |key| {
+                    var.filter(|_| key == REPORT_PLAYS_VAR).map(str::to_owned)
+                })
+                .map_err(|e| e.to_string())
+            })
+            .map(|settings| settings.report_plays);
+        match want {
+            Ok(want) => assert_eq!(got, Ok(want), "{name}"),
+            Err(part) => {
+                let error = got.expect_err(name);
+                assert!(error.contains(part), "{name}: {error}");
+            }
+        }
+    }
+    assert_eq!(REPORT_PLAYS_VAR, "TIDAL_PLAYER_REPORT_PLAYS");
+}
+
 /// Spec 0029 AC1: the variables over the file, an empty one falling
 /// through, an invalid one naming itself.
 #[test]

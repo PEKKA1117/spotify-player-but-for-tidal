@@ -93,6 +93,8 @@ pub struct AppConfig {
     pub theme: Option<String>,
     /// Spec 0027: the lowest level the log keeps.
     pub log_level: Option<tidal_player_core::log::LogSetting>,
+    /// Spec 0035: reporting plays to Tidal.
+    pub report_plays: Option<bool>,
     /// Spec 0029: desktop notifications on track change.
     pub enable_notify: Option<bool>,
     /// Spec 0029: the notification's summary and body.

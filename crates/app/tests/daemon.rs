@@ -1630,3 +1630,252 @@ fn ac12_daemon_log() {
         "{on_stderr}"
     );
 }
+
+// --- spec 0035: reporting plays --------------------------------------------------
+
+/// Serves a file with `Range: bytes=N-` support.
+struct RangeFile(Vec<u8>);
+
+impl wiremock::Respond for RangeFile {
+    fn respond(&self, request: &wiremock::Request) -> wiremock::ResponseTemplate {
+        let len = self.0.len();
+        let from = request
+            .headers
+            .get("range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("bytes="))
+            .and_then(|v| v.trim_end_matches('-').parse::<usize>().ok());
+        match from {
+            Some(from) if from >= len => wiremock::ResponseTemplate::new(416),
+            Some(from) => wiremock::ResponseTemplate::new(206)
+                .insert_header(
+                    "content-range",
+                    format!("bytes {from}-{}/{len}", len - 1).as_str(),
+                )
+                .set_body_bytes(self.0[from..].to_vec()),
+            None => wiremock::ResponseTemplate::new(200).set_body_bytes(self.0.clone()),
+        }
+    }
+}
+
+/// A machine whose Tidal streams a one-second FLAC for every track and
+/// takes (or, with `accepts` off, refuses with a `503`) reported plays.
+fn streaming_machine(accepts: bool) -> Machine {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+    use wiremock::matchers::{method, path, path_regex};
+    use wiremock::{Mock, ResponseTemplate};
+    let machine = Machine::new();
+    // The token a report reads its fields from.
+    let claims = serde_json::json!({ "uid": 7, "cid": 4242, "sid": "FAKE-SID" });
+    let source = ProcessPassphrase::new(
+        PassphraseEnv {
+            passphrase_file: Some(machine.pass_file.clone()),
+            credentials_dir: None,
+            interactive: false,
+        },
+        Box::new(NoPrompt),
+    );
+    EncryptedFileStore::new(
+        machine.state.path().join("session.age"),
+        std::sync::Arc::new(source),
+    )
+    .save(&Session {
+        access_token: format!("e30.{}.FAKE", URL_SAFE_NO_PAD.encode(claims.to_string())),
+        refresh_token: "FAKE-REFRESH".into(),
+        expires_at: SystemTime::now() + Duration::from_secs(3600),
+        user_id: 7,
+        country_code: "NO".into(),
+    })
+    .unwrap();
+    let manifest = serde_json::json!({
+        "mimeType": "audio/flac",
+        "codecs": "flac",
+        "encryptionType": "NONE",
+        "urls": [format!("{}/t.flac", machine.api)],
+    });
+    let info = serde_json::json!({
+        "trackId": 1,
+        "assetPresentation": "FULL",
+        "audioMode": "STEREO",
+        "audioQuality": "LOSSLESS",
+        "manifestMimeType": "application/vnd.tidal.bts",
+        "manifestHash": "FAKE-HASH",
+        "manifest": STANDARD.encode(manifest.to_string()),
+        "bitDepth": 16,
+        "sampleRate": 44100,
+    });
+    let flac = Path::new(env!("CARGO_MANIFEST_DIR")).join("../audio/tests/fixtures/flac16_44.flac");
+    let flac = std::fs::read(flac).unwrap();
+    machine._tokio.block_on(async {
+        for mock in [
+            Mock::given(path_regex(r"^/tracks/\d+/playbackinfopostpaywall$"))
+                .respond_with(ResponseTemplate::new(200).set_body_json(info)),
+            Mock::given(path("/t.flac")).respond_with(RangeFile(flac)),
+            Mock::given(method("POST"))
+                .and(path("/event-batch"))
+                .respond_with(move |request: &wiremock::Request| match accepts {
+                    true => ResponseTemplate::new(200).set_body_string(accepts_all(request)),
+                    false => ResponseTemplate::new(503),
+                }),
+        ] {
+            mock.mount(&machine.server).await;
+        }
+    });
+    machine
+}
+
+/// The reply that lists every event of `request`.
+fn accepts_all(request: &wiremock::Request) -> String {
+    let entries: String = event_ids(request)
+        .iter()
+        .map(|id| {
+            format!("<SendMessageBatchResultEntry><Id>{id}</Id></SendMessageBatchResultEntry>")
+        })
+        .collect();
+    format!(
+        "<SendMessageBatchResponse><SendMessageBatchResult>{entries}</SendMessageBatchResult>\
+         </SendMessageBatchResponse>"
+    )
+}
+
+/// The events of a report. (UUIDs: nothing to unescape.)
+fn event_ids(request: &wiremock::Request) -> Vec<String> {
+    String::from_utf8(request.body.clone())
+        .unwrap()
+        .split('&')
+        .filter_map(|field| field.split_once(".Id="))
+        .map(|(_, id)| id.to_owned())
+        .collect()
+}
+
+fn is_report(request: &wiremock::Request) -> bool {
+    request.url.path() == "/event-batch"
+}
+
+/// A daemon on ALSA's `null` PCM, with `report_plays` as given.
+fn reporting_daemon(machine: &Machine, report: Option<&str>) -> Running {
+    let mut cmd = machine.command(&["daemon"]);
+    cmd.env("TIDAL_PLAYER_DEVICE", "null")
+        .env("TIDAL_PLAYER_CONFIG_DIR", machine.empty.path())
+        .env_remove("TIDAL_PLAYER_REPORT_PLAYS");
+    if let Some(report) = report {
+        cmd.env("TIDAL_PLAYER_REPORT_PLAYS", report);
+    }
+    Running(cmd.spawn().unwrap())
+}
+
+/// Plays `ids` (of one second: heard at once) to the end of the queue.
+fn play_out(conn: &mut Connection, ids: &[u64]) {
+    let tracks = ids
+        .iter()
+        .map(|id| tidal_player_core::Track {
+            duration: Some(Duration::from_secs(1)),
+            ..track(*id)
+        })
+        .collect();
+    let load = PlayerCommand::LoadQueue { tracks, start: 0 };
+    conn.send(&ClientMessage::Request {
+        id: 1,
+        command: load,
+    })
+    .unwrap();
+    let last = ids.last().copied();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut playing = false;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let snapshot = match conn.recv(Some(left)) {
+            Ok(Some(ServerMessage::Event(Event::Player(s)))) => s,
+            Ok(Some(_)) => continue,
+            other => panic!("while playing: {other:?}"),
+        };
+        use tidal_player_core::protocol::PlaybackState::{Playing, Stopped};
+        let current = snapshot
+            .queue
+            .iter()
+            .find(|e| Some(e.id) == snapshot.current)
+            .map(|e| e.track.id.0);
+        playing |= snapshot.state == Playing && current == last;
+        if playing && snapshot.state == Stopped {
+            return;
+        }
+    }
+}
+
+/// AC2: off, as by default, the daemon plays, reports nothing and makes no
+/// file.
+#[test]
+fn ac2_off_sends_and_writes_nothing() {
+    for report in [None, Some("off")] {
+        let machine = streaming_machine(true);
+        let mut daemon = reporting_daemon(&machine, report);
+        let (mut conn, _) = subscribe(&machine.socket());
+        play_out(&mut conn, &[1]);
+        let (code, _, stderr) = machine.run_client(&["daemon", "stop"]);
+        assert_eq!(code, Some(0), "{stderr}");
+        daemon.finish(Duration::from_secs(20));
+        assert!(!machine.requests().iter().any(is_report), "{report:?}");
+        let made = std::fs::read_dir(machine.state.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .find(|name| name.starts_with("plays"));
+        assert_eq!(made, None, "{report:?}");
+    }
+}
+
+/// AC11: `logout` deletes the plays that were not sent, and the file kept
+/// for being unreadable.
+#[test]
+fn ac11_logout_removes_plays() {
+    let machine = streaming_machine(false);
+    let mut daemon = reporting_daemon(&machine, Some("on"));
+    let (mut conn, _) = subscribe(&machine.socket());
+    play_out(&mut conn, &[1]);
+    machine.wait_request("the report", is_report);
+    machine.run_client(&["daemon", "stop"]);
+    daemon.finish(Duration::from_secs(20));
+    let plays = machine.state.path().join("plays.json");
+    let bad = machine.state.path().join("plays.json.bad");
+    assert!(plays.exists(), "the play Tidal did not take");
+    std::fs::write(&bad, "{").unwrap();
+    let (code, stderr) = machine.run(&["logout"]);
+    assert_eq!((code, stderr.as_str()), (Some(0), ""));
+    assert!(!plays.exists());
+    assert!(!bad.exists());
+}
+
+/// AC12: with a daemon and two clients, all with it on, Tidal gets one
+/// event for one play, and nothing of it is left or in the log.
+#[test]
+fn ac12_attached_tui_does_not_report() {
+    let machine = streaming_machine(true);
+    let mut daemon = reporting_daemon(&machine, Some("on"));
+    let (mut conn, _) = subscribe(&machine.socket());
+    let (mut other, _) = subscribe(&machine.socket());
+    play_out(&mut conn, &[1]);
+    let report = machine.wait_request("the report", is_report);
+    assert_eq!(event_ids(&report).len(), 1);
+    for args in [&["playback", "status"][..], &["playback", "stop"]] {
+        let mut client = machine.client(args);
+        client.env("TIDAL_PLAYER_REPORT_PLAYS", "on");
+        Running(client.spawn().unwrap()).output(Duration::from_secs(20));
+    }
+    assert!(other.recv(Some(Duration::from_secs(5))).unwrap().is_some());
+    machine.run_client(&["daemon", "stop"]);
+    daemon.finish(Duration::from_secs(20));
+    let requests = machine.requests();
+    let reports: Vec<_> = requests.iter().filter(|r| is_report(r)).collect();
+    assert_eq!(reports.len(), 1);
+    assert!(!machine.state.path().join("plays.json").exists());
+    let made = std::fs::read_dir(machine.empty.path()).unwrap().count();
+    assert_eq!(made, 0, "a client wrote a file");
+
+    // AC9: the log tells of the report, not what was in it.
+    let log = std::fs::read_to_string(machine.state.path().join("tidal-player.log")).unwrap();
+    assert!(log.contains("reported to Tidal"), "{log}");
+    let id = &event_ids(&report)[0];
+    for secret in [id.as_str(), "FAKE", "e30.", "event-batch", "4242"] {
+        assert!(!log.contains(secret), "{secret} in the log: {log}");
+    }
+}

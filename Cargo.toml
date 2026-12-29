@@ -51,6 +51,8 @@ tracing = "0.1.44"
 # The log (spec 0027): the registry and a custom layer, nothing else.
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry"] }
 tokio = { version = "1.53.2", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+# Event IDs of reported plays (spec 0035).
+uuid = { version = "1.27.0", features = ["v4"] }
 webbrowser = "1.2.4"
 wiremock = "0.6.5"
 zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }

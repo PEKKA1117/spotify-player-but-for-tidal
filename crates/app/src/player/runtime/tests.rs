@@ -2519,3 +2519,87 @@ fn ac7_update_beside_other_requests() {
         [("reply", 2, 0, 0), ("reply", 3, 0, 0), ("reply", 1, 0, 0)]
     );
 }
+
+/// Records what the runtime hands its reporter (spec 0035).
+#[derive(Clone, Default)]
+struct Plays {
+    plays: Arc<Mutex<Vec<tidal_player_core::playlog::Play>>>,
+    finished: Arc<AtomicUsize>,
+}
+
+impl crate::player::report::ReportSink for Plays {
+    fn record(&mut self, play: tidal_player_core::playlog::Play) {
+        assert_eq!(self.finished.load(Ordering::SeqCst), 0, "after the end");
+        self.plays.lock().unwrap().push(play);
+    }
+
+    fn finish(&mut self) {
+        self.finished.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl Plays {
+    fn tracks(&self) -> Vec<u64> {
+        let plays = self.plays.lock().unwrap();
+        plays.iter().map(|p| p.track.0).collect()
+    }
+}
+
+/// Spec 0035 AC5, AC10: the runtime hands its reporter each play that
+/// counts, without a hook or a remembered state, and the one under way
+/// when it shuts down before the reporter's time to finish. Tracks of 1 s
+/// count at once.
+#[test]
+fn ac5_reporter_gets_each_play() {
+    let started = |default| {
+        let mut h = Hooked::new(default);
+        h.rt = h.rt.with_hook(None);
+        let plays = Plays::default();
+        h.rt = h.rt.with_reporter(Some(Box::new(plays.clone())));
+        h.input(RuntimeInput::Command(Command::LoadQueue {
+            tracks: vec![track(1, Some(1)), track(2, Some(1))],
+            start: 0,
+        }));
+        (h, plays)
+    };
+    let (_h, plays) = started(Script::Ends);
+    assert_eq!(plays.tracks(), [1, 2], "the end of the queue");
+    assert_eq!(plays.plays.lock().unwrap()[0].end_position_ms, 1_000);
+
+    let (mut h, plays) = started(Script::Plays);
+    h.command(Command::SeekTo(Duration::from_millis(500)));
+    h.command(Command::Previous);
+    h.command(Command::Next);
+    assert_eq!(plays.tracks().last(), Some(&1));
+    let seek = &plays.plays.lock().unwrap()[0].actions;
+    assert_eq!(seek.len(), 2, "a seek stops and starts: {seek:?}");
+    assert_eq!((seek[0].position_ms, seek[1].position_ms), (0, 500));
+    h.command(Command::Shutdown);
+    assert_eq!(plays.tracks().last(), Some(&2), "the one under way");
+    assert_eq!(plays.finished.load(Ordering::SeqCst), 1);
+}
+
+/// Spec 0035 AC10: `play` gives the reporter its time too when its queue
+/// runs out, which is no `Shutdown`.
+#[test]
+fn ac10_play_waits_for_the_reporter() {
+    let mut h = Hooked::new(Script::Ends);
+    let plays = Plays::default();
+    h.rt = h.rt.with_reporter(Some(Box::new(plays.clone())));
+    let code = crate::cli::play::play_queue(
+        &mut h.rt,
+        vec![track(1, Some(1))],
+        &crate::cli::play::PlayOptions::default(),
+        &h.rx,
+        Duration::ZERO,
+        &mut || false,
+        &mut crate::cli::play::PlayOutput {
+            out: &mut Vec::new(),
+            err: &mut Vec::new(),
+            tty: false,
+        },
+    );
+    assert_eq!(code, 0);
+    assert_eq!(plays.tracks(), [1]);
+    assert_eq!(plays.finished.load(Ordering::SeqCst), 1);
+}

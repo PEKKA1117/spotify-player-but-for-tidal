@@ -843,3 +843,60 @@ fn ac13_tracking_commands_documented() {
         );
     }
 }
+
+/// Spec 0035 AC13: `report_plays` in the settings tables and its section
+/// in `docs/playback.md`, in both languages, saying that it is off by
+/// default, what it sends and that this is no official client.
+#[test]
+fn ac13_report_plays_documented() {
+    for (dir, statements) in [
+        (
+            "",
+            [
+                "off by default",
+                "what you listen to",
+                "operating system",
+                "not an official Tidal client",
+                "plays.json",
+            ],
+        ),
+        (
+            "zh-TW/",
+            [
+                "預設關閉",
+                "你聽了什麼",
+                "作業系統",
+                "不是 Tidal 官方的客戶端",
+                "plays.json",
+            ],
+        ),
+    ] {
+        let config = doc(&format!("{dir}config.md"));
+        let found = rows(&config, "report_plays");
+        assert!(
+            found
+                .iter()
+                .any(|row| row.contains("`false`") && row.contains("TIDAL_PLAYER_REPORT_PLAYS")),
+            "{dir}config.md: {found:?}"
+        );
+        let playback = doc(&format!("{dir}playback.md"));
+        assert!(
+            playback
+                .lines()
+                .any(|l| l.starts_with('|') && l.contains("TIDAL_PLAYER_REPORT_PLAYS")),
+            "{dir}playback.md: no table row"
+        );
+        let heading = match dir {
+            "" => "\n## Reporting plays to Tidal\n",
+            _ => "<a id=\"reporting-plays-to-tidal\"></a>\n## ",
+        };
+        let start = playback
+            .find(heading)
+            .unwrap_or_else(|| panic!("{dir}playback.md: no section"));
+        let section = &playback[start + heading.len()..];
+        let section = &section[..section.find("\n## ").unwrap_or(section.len())];
+        for statement in statements {
+            assert!(section.contains(statement), "{dir}playback.md: {statement}");
+        }
+    }
+}

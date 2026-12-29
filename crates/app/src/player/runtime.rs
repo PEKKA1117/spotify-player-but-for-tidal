@@ -53,6 +53,7 @@ use crate::logging::events::{self, PlayerLog, Playing, Shutdown};
 use crate::player::hook::HookSink;
 use crate::player::notify::NotifySink;
 use crate::player::persist::{Loaded, Persister, SaveResult, SaveSchedule};
+use crate::player::report::ReportSink;
 use crate::settings::{DEFAULT_QUALITY, PlayerSettings, start_autoplay};
 
 /// The reply to a `SetDevice` with an empty name (spec 0014).
@@ -775,6 +776,12 @@ impl<E: EngineControl, J: Jobs> PlayerRuntime<E, J> {
             sink,
             tracker: NotifyTracker::default(),
         });
+        self
+    }
+
+    /// Hands the plays that count to `reporter` from now on (spec 0035).
+    #[must_use]
+    pub fn with_reporter(self, _reporter: Option<Box<dyn ReportSink>>) -> Self {
         self
     }
 

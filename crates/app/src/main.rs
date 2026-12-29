@@ -1007,6 +1007,7 @@ fn api_config() -> AuthConfig {
     if cfg!(debug_assertions)
         && let Some(base) = env_var(API_BASE_VAR).filter(|b| !b.is_empty())
     {
+        config.collector = format!("{}/event-batch", base.trim_end_matches('/'));
         config.api_base = base;
     }
     config

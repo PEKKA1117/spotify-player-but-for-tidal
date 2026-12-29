@@ -10,5 +10,6 @@ pub mod mpris;
 pub mod notify;
 pub mod persist;
 pub mod playback;
+pub mod report;
 pub mod reserve;
 pub mod runtime;
